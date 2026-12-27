@@ -310,6 +310,7 @@ int fe9_restart_slot_loading(const void* slot) {
 void fe9_restart_slot_loaded(void) {
     if (gLoading) memcpy(lbl_80330708 + 0x9C, gOptions, sizeof gOptions);
     gLoading = false;
+    fe9_rewind_slot_loaded();
 }
 /* free map cursor of the player phase, every frame; 1 = the cursor takes no input now */
 int fe9_restart_cursor(void) {

@@ -183,7 +183,7 @@ frames. Snapshot = the game's in-memory chapter stream of the tutorial demo (`fn
 Restore: `fn_800162B8` (unit map models away), read, options bytes kept, `fn_80016358` (models
 back), `fn_8002297C` (map layers), the opacity of the map models (`fn_8005F7B0`: `fn_8004EB14` loads a
 model transparent, so units that had fallen came back invisible until 2026-12-24). Points are dropped when the chapter changes or the turn goes
-back without a rewind (chapter restart). Test: regress `natural_ch11_rewind`, FE9_PAD_CTL
+back without a rewind (chapter restart). A loaded slot drops the points too, unless it goes on at the newest one. Test: regress `natural_ch11_rewind`, FE9_PAD_CTL
 `rewind N`, `FE9_TRACE_MODS=rewind`.
 Map menu entry **Rewind** between Suspend and Mods / End (opens the same window; greyed with nothing
 to rewind or no use left, hidden while rewind is off): a copy of End's vtable with four slots on

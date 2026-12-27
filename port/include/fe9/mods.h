@@ -60,6 +60,7 @@ void fe9_rewind_request(int i);
 int fe9_rewind_back(int n);
 const char* fe9_last_action(void);         /* "start", "Ike defeated Soldier", "" = not known */
 void fe9_last_action_set(const char* what);
+void fe9_rewind_slot_loaded(void);
 void fe9_rewind_reset(void);   /* the chapter starts again: no points, all uses */
 
 /* restart.cpp (the list is in mods.cpp) */

@@ -383,7 +383,7 @@ void restore(int idx) {
         uint8_t* u = lbl_802B14E4 + i * kStride;
         uint8_t v15c[2];
         memcpy(v15c, u + 0x15C, 2);   /* from the stream */
-        memcpy(u, live[i], 0x188);
+        memcpy(u, live[i], 0x180);   /* not the links of its army's list (+0x180, +0x184): they go with the list heads */
         memcpy(u + 0x15C, v15c, 2);
         uint32_t person;
         memcpy(&person, u + 0x188, 4);
@@ -532,6 +532,8 @@ void installMenuEntry() {
 }
 }  // namespace
 
+bool gSlotLoaded;
+
 extern "C" {
 
 /* gameplay.cpp fe9_gameplay_frame: chapter change, frame count */
@@ -561,6 +563,9 @@ void fe9_rewind_frame(void) {
     }
 }
 
+/* restart.cpp fe9_restart_slot_loaded: a slot was read (Resume, Restart Chapter, checkpoints) */
+void fe9_rewind_slot_loaded(void) { gSlotLoaded = true; }
+
 /* gameplay.cpp fe9_free_cursor (fn_800291D8, every frame of the free player-phase cursor) */
 void fe9_rewind_cursor(void) {
     gCursorFrame = gFrame;
@@ -571,6 +576,13 @@ void fe9_rewind_cursor(void) {
     if (!enabled()) {
         gRequest = -1;
         return;
+    }
+    if (gSlotLoaded) {   /* another game than the points' one, unless it goes on at the newest point */
+        gSlotLoaded = false;
+        if (!gPoints.empty() && gPoints.back().sig != s) {
+            gPoints.clear();
+            gUsed = 0;
+        }
     }
     if (gGameOver) {
         gGameOver = false;

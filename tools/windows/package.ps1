@@ -146,7 +146,7 @@ if ($Release) {
     foreach ($n in 'build_all', 'gcdisc', 'font_build', 'font_trace', 'pack_replace', 'texkeys', 'decode_tpls', 'app_update') { Copy-Item "$Root\tools\mods\$n.py" $tm }
     Copy-Item "$Root\tools\mods\mod_versions.tsv" $tm
     Copy-Item "$Root\tools\mods\battle_models\*.py" "$tm\battle_models"
-    foreach ($n in 'build_button_icons.py', 'mapping.tsv', 'styles.tsv', 'LICENSE.txt') { Copy-Item "$Root\tools\mods\button_icons\$n" "$tm\button_icons" }
+    foreach ($n in 'build_button_icons.py', 'draw_glyphs.py', 'draw_keys.py', 'mapping.tsv', 'styles.tsv', 'layouts.tsv', 'LICENSE.txt') { Copy-Item "$Root\tools\mods\button_icons\$n" "$tm\button_icons" }
     Copy-Item "$Root\tools\mods\button_icons\glyphs\*.svg" "$tm\button_icons\glyphs"
     Copy-Item "$Root\tools\formats\*.py", "$Root\tools\formats\lz10_fast.c" $tf
 

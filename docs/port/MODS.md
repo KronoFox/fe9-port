@@ -116,7 +116,8 @@ three mods with the Linux release package (no HD texture folder) and run
 It compares them with the digests in the table. For a changed mod raise the version, write in its
 note what is new (the player reads it), and store the new digests with `--write`. Sharp font 2 =
 with the Ancient Language script, 3 = 8x sheets and equal widths; battle models 2 = Sephiran keeps his map model,
-5 = fights on the map with the motions of the map models.
+5 = fights on the map with the motions of the map models; button icons 3 = with the Keyboard set and the controller
+help laid out like the controller.
 
 ## Checks
 
@@ -145,7 +146,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | Textures | `textures.<category>`, `mods.<mod>`, `mods.<mod>.variant`, `mods.hd_folder` | hd, on | HD categories (F2 flips all), mod variants (`mod.ini variants = a, b` → `<mod>/<variant>/textures`; `categories = ignore`: not switched by the categories or F2); also the texture mods: sharp font and button icons |
 | Mods | `mods.<mod>` | on | the other mods on / off (not the HD texture packs: Textures switches them). With the `battle-models` mod: "Battle models on the map" and, indented below it, "Battle Model Settings" and "Regenerate Battle Models"; without it the switch greyed out (Off) and "Generate Battle Models" indented below it (the mod builder with only the battle step, `fe9_modbuild_build`). "Build HD Sharp Font and HD Button Icons" (one package, both built) while `sharp-font` or `button-icons` is not in the mods folder. "Set Mod Folder..." (folder chooser for `mods.hd_folder`, an HD texture pack used in place as the mod "hd-folder"; a folder without textures of this game is not taken, with a note below the entry). "Show Mod Folder in Finder" (Explorer, the file manager) opens the mods folder. |
 | | `map.danger_zone`, `map.danger_color` yellow \| green \| pink \| white \| original | off, yellow | every enemy counts as marked (`fn_8001F140`), colour of marked areas (`fn_80049E24`); redrawn on the next free cursor. In game the `danger` action of input.ini (default **V**, controller L1 / LB / L) switches it on and off |
-| Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` toggle \| hold | 3, toggle | turbo key **Tab** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge |
+| Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` toggle \| hold | 3, toggle | turbo key **F** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge |
 | | `speed.battle` 1 \| 1.5 \| 2 \| 3 | 1 | clock factor while the battle scene (`E_KiriEnt`) runs |
 | | `speed.enemy` 1 \| 2 \| 3 \| 5 | 1 | clock factor for the other armies' phases |
 | | `speed.windows` 1 \| 1.5 \| 2 \| 2.5 \| 3 | 1 | "Exp and Level up animation": EXP bar and level-up window |
@@ -155,8 +156,9 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | Rewind | `rewind.enabled`, `rewind.per_chapter` 1 \| 3 \| 5 \| 10 \| 0, `rewind.rng` same \| new | off, 3, same | see below |
 | Checkpoints | `checkpoints.enabled` | off | on the page "Rewind and Checkpoints", with export / import; see "Checkpoints" below |
 | Restart Chapter | `restart.gameover` | on | see "Restart chapter" below |
-| Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger`; changed on the Controls page (P7_APP.md "Changing keys") |
-| | `input.arrows` camera \| cursor | camera | what the arrow keys do on the map |
+| Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger`, `hints`; changed on the Controls page (P7_APP.md "Changing keys") |
+| | `input.hints` | all | button hints on the map: `all`, `game` (without the port's extras), `off` (P7_APP.md "Button hints") |
+| | `input.cursor`, `input.mouse_edge`, `input.camera_speed`, `input.arrows` | glove, on, normal, camera | the pointer, scrolling at the window's edges, the speed of the camera, camera keys that move the view (camera) or the cursor (cursor) (P7_APP.md) |
 
 Removed from the menu (Enzo, 2026-12-20): `speed.map`, `battle.anims`, `text.skip_read`. Their hooks stay in
 `gameplay.cpp`, but an old value in settings.ini no longer counts (the game's own options decide).
@@ -305,11 +307,28 @@ already leads to the base. Code: `port/dol-extra/restart.cpp`.
 
 ### Button icons
 
-`tools/mods/button_icons/build.sh KENNEY_DIR` → `build/mods/button-icons` (link or copy into
-the mods folder): the GameCube glyphs in `window/icon.tpl` image 0 (row 1: A, B, C-stick, Y, X,
-stick, L, R, d-pad, Start, Z, stick directions) as Xbox / PlayStation / Switch glyphs (Kenney
-Input Prompts, CC0), 4x, pasted into the HD pack's icon sheet when it is there. Variant switch
-under Textures. SVGs are rendered with a tiny AppKit tool (`svg2png.swift`), no cairo needed.
+Mod `button-icons`: the GameCube glyphs in `window/icon.tpl` image 0 (row 1: A, B, C-stick, Y, X,
+stick, L, R, d-pad, Start, Z, stick directions) as Xbox / PlayStation / Switch glyphs or keys, 4x, pasted into
+the HD pack's icon sheet when it is there. Variant switch under Textures. The mod builder draws the
+glyphs itself: `tools/mods/button_icons/draw_glyphs.py` (CC0, one short function per button;
+`--preview` puts all of them on one picture). `mods.button-icons.variant = auto`
+(the default) takes the set of the controller in use (`fe9_input_pad_style`), and the keys while the
+keyboard or the mouse is used.
+
+The Keyboard set is a kit, not a finished sheet: `Keyboard/keys/` (one picture per key and mouse button,
+`tools/mods/button_icons/draw_keys.py`, names as in `input.ini`), `sheet.png` (the icon sheet without its buttons)
+and `cells.tsv` (what belongs where). `keyicons.cpp` puts the sheet together from the keys bound now and
+does so again when a key is changed.
+
+The controller help in the map corner (`window/ctrlinfo`, `fn_8018DE24`) has each button where that
+controller has it: `tools/mods/button_icons/layouts.tsv` says where the buttons and their words go.
+The builder paints the panel from it and puts the rows into the mod (`<style>/ctrlinfo.tsv`), the
+game reads them (`padlayout.cpp`). Moving a button is a change of that one file; a style without
+rows, and the GameCube glyphs, keep the places of the console.
+
+With Kenney's glyphs instead:
+`tools/mods/button_icons/build.sh KENNEY_DIR` → `build/mods/button-icons`, or `--glyphs KENNEY_DIR` for
+`build_all.py`; the SVGs are rendered with a tiny AppKit tool (`svg2png.swift`), no cairo needed.
 The roles follow the default bindings (A = south, B = east, X = west, Y = north, Z = shoulders,
 L / R = triggers). Also `fe9menu_back.png` / `fe9menu_start.png` (whole glyphs, found by name) for the port's own
 prompts: the title screen's mod menu hint shows Select and Start with them (GameCube has no

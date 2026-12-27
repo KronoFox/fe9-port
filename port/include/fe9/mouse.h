@@ -27,6 +27,8 @@ void fe9_mouse_take_menu(float* u, float* v, int* moved, int* lclick, float* cu,
 int fe9_mouse_enabled(void);
 int fe9_mouse_hover(void);
 void fe9_mouse_set(int enabled, int hover);
+int fe9_mouse_edge_on(void);     /* settings.ini input.mouse_edge */
+void fe9_mouse_edge_set(int on);
 int fe9_mouse_tile_uv(int x, int y, float* u, float* v);   /* tests: map cell (x, y) on the picture */
 
 /* game hooks (#if TARGET_PC in the game sources) */
@@ -35,6 +37,10 @@ int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y);      /
 void fe9_mouse_cursor_after(void);                                             /* fn_800F2174 end */
 void fe9_mouse_pan(float x, float y);     /* camera keys: right / up on the picture, -1..1 */
 int fe9_mouse_map_free(void);             /* 1 while the player moves the map cursor (not target choice) */
+int fe9_mouse_map_shown(void);            /* ... or chooses a target */
+void fe9_mouse_zoom(float d);             /* map camera further away by d tiles */
+void fe9_mouse_take_wheel(int n[2]);      /* the wheel's notches on the map since the last call, up / down */
+void fe9_mouse_edge(float x, float y);    /* main thread: the pointer at the window's edge, right / up, -1..1 */
 void fe9_mouse_select(const void* list);                                       /* fn_8002F0D0 */
 int fe9_mouse_menu_local(int x, int y, float* lx, float* ly);                  /* fn_80024DE4 */
 void fe9_mouse_menu_entry(int i, int x, int y, int rowH, int w, int hit);

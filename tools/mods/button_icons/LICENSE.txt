@@ -1,7 +1,11 @@
 Button Icons (mod "button-icons")
 
-The button icons come from "Input Prompts" (version 1.5A) by Kenney (www.kenney.nl),
-folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/Vector".
+The keys and mouse buttons are drawn by draw_keys.py, and without --glyphs the buttons of the
+controllers by draw_glyphs.py: both made for this port, CC0. The letters on them come from a font of
+the computer that builds the mod.
+
+With --glyphs (the release packages) the buttons of the controllers come from "Input Prompts"
+(version 1.5A) by Kenney (www.kenney.nl), folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/Vector".
 
   License: Creative Commons Zero, CC0
   http://creativecommons.org/publicdomain/zero/1.0/

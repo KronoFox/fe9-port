@@ -173,7 +173,7 @@ void clampTrigger(uint8_t* t, int min, int max) {
  *                           the button taps above (Aurora build)
  *   cam                     log the map cursor's cell and the camera target
  *   danger                  the danger-zone key (V): switches map.danger_zone (Aurora build)
- *   turbo                   the turbo key (Tab): switches turbo on / off (Aurora build)
+ *   turbo                   the turbo key (F): switches turbo on / off (Aurora build)
  *   modmenu                 the mod menu key (F1): opens / closes the mod menu (Aurora build);
  *                           while it is open the presses go to the menu, not to the game
  * Map commands (state-tied play on the battle map; a FAIL logs "fe9-ctl: read R FAIL ..." and
@@ -416,6 +416,22 @@ void ctlParse(const std::string& line) {
         gCtl.push_back({(uint32_t)h, 0, 0, "", 'w'});
         st.kind = 'g';
         gCtl.push_back(st);
+        gCtl.push_back({4, 0, 0, "", 'w'});
+        return;
+    }
+    if (cmd == "drag") {   /* drag X0 Y0 X1 Y1 [STEPS] [BUTTON]: pressed there, moved, let go */
+        int x0, y0, x1, y1, n = 20, b = 2;
+        if (sscanf(rest, "%d %d %d %d %d %d", &x0, &y0, &x1, &y1, &n, &b) < 4 || n < 1) { fprintf(stderr, "fe9-ctl: bad drag \"%s\"\n", line.c_str()); return; }
+        CtlStep m{0, 0, 0, "", 'M'}, g{0, 0, 0, "", 'G'};
+        g.x = b;
+        for (int i = 0; i <= n; i++) {
+            m.x = x0 + (x1 - x0) * i / n, m.y = y0 + (y1 - y0) * i / n;
+            gCtl.push_back(m);
+            gCtl.push_back({2, 0, 0, "", 'w'});
+            if (i == 0) gCtl.push_back(g);
+        }
+        g.kind = 'g';
+        gCtl.push_back(g);
         gCtl.push_back({4, 0, 0, "", 'w'});
         return;
     }

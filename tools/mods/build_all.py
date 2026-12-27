@@ -12,8 +12,9 @@ MODSDIR  <user dir>/mods; each mod is written to a temporary folder next to its 
 font     sharp-font: the game fonts redrawn with --latin / --jp (macOS default: Palatino and
          Hiragino Sans, Enzo's choice; elsewhere fonts the package ships); the Ancient Language
          script is traced from the game's own glyphs (font_trace.py)
-icons    button-icons: Xbox / PlayStation / Switch glyphs (Kenney Input Prompts, CC0; --glyphs
-         is the unpacked Kenney folder or the pre-rendered PNG glyphs the package ships)
+icons    button-icons: Xbox / PlayStation / Switch glyphs and the keys: drawn here (button_icons/draw_glyphs.py, draw_keys.py),
+         or from --glyphs, the unpacked Kenney Input Prompts folder (CC0) or the pre-rendered
+         PNG glyphs the package ships
 battle   battle-models: battle models on the map
 --work   scratch folder for the disc files (default: a temp folder, removed at the end)
 
@@ -54,6 +55,7 @@ STEPS = {
 }
 FONT_DEFAULTS = {
     'darwin': ('/System/Library/Fonts/Palatino.ttc', '/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc'),
+    'win32': ('C:/Windows/Fonts/pala.ttf', 'C:/Windows/Fonts/YuGothR.ttc'),   # Palatino, Yu Gothic
 }
 
 
@@ -199,24 +201,27 @@ def build_font(files, out, a):
 
 
 def build_icons(files, out, a, work):
-    if not a.glyphs or not os.path.isdir(a.glyphs):
-        raise RuntimeError('no button glyphs (--glyphs)')
-    keys = os.path.join(work, 'texkeys.tsv')
-    src = os.path.join(work, 'src')
-    say('PROGRESS icons 0 4')
-    # the names of the two sheets the builder reads, and the sheets decoded; then the three styles side by side.
+    glyphs, caps = a.glyphs or os.path.join(work, 'glyphs'), os.path.join(work, 'keys')
+    if a.glyphs and not os.path.isdir(glyphs):
+        raise RuntimeError('no button glyphs in %s (--glyphs)' % glyphs)
+    keys, src = os.path.join(work, 'texkeys.tsv'), os.path.join(work, 'src')
     # texkeys.py opens every file it is given (on Windows a fresh file is scanned for viruses then): only those two
     alone = os.path.join(work, 'icons')
     for f in STEPS['icons'][2]:
         os.makedirs(os.path.dirname(os.path.join(alone, f)), exist_ok=True)
         shutil.copyfile(os.path.join(files, f), os.path.join(alone, f))
-    side_by_side('icons', [[os.path.join(HERE, 'texkeys.py'), '--files', alone, keys] + STEPS['icons'][2],
-                           [os.path.join(HERE, 'decode_tpls.py'), files, src] + STEPS['icons'][2]])
-    say('PROGRESS icons 1 4')
-    side_by_side('icons', [[os.path.join(HERE, 'button_icons', 'build_button_icons.py'), '--kenney', a.glyphs,
-                            '--keys', keys, '--src', src, '--out', out, '--style', s] +
-                           (['--hd', a.hd] if a.hd and os.path.isdir(a.hd) else []) for s in ('Xbox', 'PlayStation', 'Switch')],
-                 lambda k: say('PROGRESS icons %d 4' % (1 + k)))
+    jobs = [[os.path.join(HERE, 'button_icons', 'draw_keys.py'), caps],
+            [os.path.join(HERE, 'texkeys.py'), '--files', alone, keys] + STEPS['icons'][2],
+            # the two sheets the builder reads, decoded
+            [os.path.join(HERE, 'decode_tpls.py'), files, src] + STEPS['icons'][2]]
+    if not a.glyphs:
+        jobs.append([os.path.join(HERE, 'button_icons', 'draw_glyphs.py'), glyphs])
+    say('PROGRESS icons 0 3')
+    side_by_side('icons', jobs)
+    say('PROGRESS icons 2 3')
+    run('icons', [os.path.join(HERE, 'button_icons', 'build_button_icons.py'), '--kenney', glyphs, '--key-pictures', caps,
+                  '--keys', keys, '--src', src, '--out', out] +
+        (['--hd', a.hd] if a.hd and os.path.isdir(a.hd) else []))
 
 
 def build_battle(files, out, a):

@@ -41,6 +41,7 @@
 #include "fe9/gamemenu.h"
 #include "fe9/update.h"
 #include "fe9/hdpack.h"
+#include "fe9/keyicons.h"
 #include "fe9/mods.h"
 
 void fe9_modbuild_frame(int frame);   /* modbuild.cpp */
@@ -84,6 +85,7 @@ std::atomic<bool> gRewindOpen{false};   /* rewind overlay (rewind.cpp points) */
 std::atomic<bool> gRewindWant{false};   /* open request from the input thread */
 std::atomic<bool> gDirty{false};
 std::atomic<int> gDangerToggles{0};     /* the danger-zone key (input thread -> game thread) */
+std::atomic<int> gHintsToggles{0};      /* the key for the button hints, likewise */
 std::string gModsRoot;
 const char kHdFolderMod[] = "hd-folder";   /* settings.ini mods.hd_folder (modbuild.cpp) */
 
@@ -141,10 +143,12 @@ void readModIni(Mod& m) {
             }
     }
 }
-/* the variant the settings ask for (first one by default) */
+/* the variant the settings ask for; "auto", the default: the first one, for the button icons the one
+   of the controller in use, or the keys (keyicons.cpp) */
 std::string wantVariant(const Mod& m) {
     if (m.variants.empty()) return "";
-    std::string v = fe9_setting_str(("mods." + m.id + ".variant").c_str(), m.variants[0].c_str());
+    std::string v = fe9_setting_str(("mods." + m.id + ".variant").c_str(), "auto");
+    if (v == "auto" && m.id == "button-icons") v = fe9_input_by_key() ? "Keyboard" : fe9_input_pad_style();
     for (auto& x : m.variants)
         if (x == v) return v;
     return m.variants[0];
@@ -367,14 +371,16 @@ void texturesMenu() {
     /* button-icons mod: Original / one of its variants (textures/<variant>/ folders) */
     for (Mod& m : gMods) {
         if (m.id != "button-icons" || m.variants.empty()) continue;
-        std::string cur = modOn(m) ? fe9_setting_str("mods.button-icons.variant", m.variants[0].c_str()) : "";
+        std::string cur = modOn(m) ? fe9_setting_str("mods.button-icons.variant", "auto") : "";
         ImGui::TextUnformatted("Button icons");
         ImGui::SameLine(220);
         ImGui::PushID("bi");
         if (ImGui::RadioButton("GameCube", cur.empty())) fe9_setting_set("mods.button-icons", "off"), gDirty = true;
-        for (auto& v : m.variants) {
+        std::vector<std::string> sets = m.variants;
+        sets.insert(sets.begin(), "auto");
+        for (auto& v : sets) {
             ImGui::SameLine();
-            if (ImGui::RadioButton(v.c_str(), cur == v)) {
+            if (ImGui::RadioButton(v == "auto" ? "Automatic" : v.c_str(), cur == v)) {
                 fe9_setting_set("mods.button-icons", "on");
                 fe9_setting_set("mods.button-icons.variant", v.c_str());
                 gDirty = true;
@@ -836,6 +842,9 @@ void fe9_mods_frame(int frame) {
         fprintf(stderr, "fe9-mods: imgui %s\n", ui ? "frame active" : ImGui::GetCurrentContext() ? "no frame" : "no context");
         rep = true;
     }
+    static const char* device = "";   /* the button icons follow it */
+    if (const char* now = fe9_input_by_key() ? "keys" : fe9_input_pad_style(); now != device) device = now, gDirty = true;
+    fe9_keyicons_frame();
     fe9_update_frame(frame);  /* update.cpp: confirms a new version, installs a downloaded one */
     fe9_saves_frame(frame);   /* savetransfer.cpp: export / import between frames */
     fe9_checkpoint_files_frame(frame);
@@ -868,6 +877,16 @@ void fe9_mods_frame(int frame) {
         fe9_setting_set("map.danger_zone", on ? "on" : "off");
         fe9_sound(on ? "SFX_SYS_SELECT1" : "SFX_SYS_CANCEL1");
         fprintf(stderr, "fe9-mods: danger zone %s (key)\n", on ? "on" : "off");
+    }
+    if (int n = gHintsToggles.exchange(0); n & 1) {   /* off, and back to what was shown */
+        static std::string shown = "all";
+        const std::string now = fe9_setting_str("input.hints", "all");
+        const bool on = now == "off";
+        if (!on) shown = now;
+        fe9_setting_set("input.hints", on ? shown.c_str() : "off");
+        fe9_sound(on ? "SFX_SYS_SELECT1" : "SFX_SYS_CANCEL1");
+        fe9_gamemenu_notice(on ? "Button hints on" : "Button hints off: " + fe9_input_prompt("hints") + " brings them back");
+        fprintf(stderr, "fe9-mods: button hints %s (key)\n", on ? shown.c_str() : "off");
     }
     if (gDirty.exchange(false)) apply();
 }
@@ -935,6 +954,9 @@ void fe9_mods_flip_textures(void) { gFlipRequests++; }
 void fe9_mods_danger_key(void) {
     if (!fe9_mods_menu_open()) gDangerToggles++;
 }
+void fe9_mods_hints_key(void) {
+    if (!fe9_mods_menu_open()) gHintsToggles++;
+}
 
 /* gx_aurora.cpp, before aurora_initialize */
 void fe9_mods_gfx_config(void* c) {
@@ -952,6 +974,17 @@ void fe9_mods_gfx_config(void* c) {
 } /* extern "C" */
 
 /* ---- the game-styled menu's pages (gamemenu.cpp, docs/port/MOD_MENU.md) ---- */
+
+std::string fe9_mods_variant_dir(const char* mod) {
+    for (const Mod& m : gMods)
+        if (m.id == mod && modOn(m) && !m.variant.empty()) return (m.base / m.variant).string();
+    return "";
+}
+std::string fe9_mods_base_dir(const char* mod) {
+    for (const Mod& m : gMods)
+        if (m.id == mod) return m.base.string();
+    return "";
+}
 
 /* replacement PNG for a texture key in the enabled mods, highest priority first; only categories
    set to HD count (mods with "categories = ignore" always count) */
@@ -1019,13 +1052,14 @@ void fe9_rows_textures(GRows& r) {
         GRow b;
         b.kind = GRow::Choice;
         b.label = "Button icons";
-        b.names = {"GameCube"};
+        b.names = {"GameCube", "Automatic"};
         for (auto& v : m.variants) b.names.push_back(v);
-        std::string cur = modOn(m) ? fe9_setting_str("mods.button-icons.variant", m.variants[0].c_str()) : "";
-        b.cur = 0;
-        for (size_t i = 0; i < m.variants.size(); i++)
-            if (m.variants[i] == cur) b.cur = (int)i + 1;
+        std::string cur = modOn(m) ? fe9_setting_str("mods.button-icons.variant", "auto") : "";
         std::vector<std::string> vars = m.variants;
+        vars.insert(vars.begin(), "auto");
+        b.cur = 0;
+        for (size_t i = 0; i < vars.size(); i++)
+            if (vars[i] == cur) b.cur = (int)i + 1;
         b.set = [vars](int i) {
             if (i == 0) fe9_setting_set("mods.button-icons", "off");
             else {
@@ -1034,7 +1068,7 @@ void fe9_rows_textures(GRows& r) {
             }
             fe9_mods_settings_changed();
         };
-        b.help = "The button glyphs of the help bars: the GameCube's or your controller's.";
+        b.help = "The buttons in the help texts. Automatic: your keys, or the buttons of the controller in use.";
         r.push_back(b);
     }
     for (Mod& m : gMods) {

@@ -162,3 +162,30 @@ The enemy AI once the two faults above were fixed (28 saves, 118 enemy phases ag
 and maps against Dolphin's pictures (263 effects on the chapter 2 map; weather and other battle stages are missing), the
 rules of combat, EXP, level-ups, staves and items (206,363 calls equal), all 794 sound effects and 104 songs (first
 25 s), and 224 script commands apart from the waits above.
+
+## Fourth pass: what the third one had left open
+
+Player actions, story and tutorials, game modes and menus, data tables, battle scenes, the port's own features, and memory
+checks (AddressSanitizer with marks in the game's heaps, uninitialised stack variables, races, argument widths).
+
+### Fixed
+
+| Where | Was | Systems |
+|---|---|---|
+| `restore` (rewind.cpp) | a rewind over the death of a unit put the present army list links under the old list heads: living units dropped out of their army, did not move, and a save kept that | all |
+| rewind points | stayed after a Game Over and a new start of the same chapter: a rewind led into the earlier attempt | all |
+| mod builder | replaced the mods under the running game, which keeps its file list and the files' lengths: crash or a frozen picture after "Later" | all |
+| `putBack`, `fe9_update_boot` (update.cpp) | an update that met held files could delete old files it had not put back (from the code, tested with a harness) | mostly Windows |
+| fn_8006C100 | acos of a dot product a little below -1: the sparks and lights of Fortify were missing | Mac (seen) |
+| fn_801D0480 | the world map's arrows took a store fault per vertex component: 24 instead of 60 frames a second in chapter 12 | all (measured on the Mac) |
+| `lbl_8036B6D8` | stored as a halfword, read as bytes: the Guide's pages "Chp" and "Type" had each other's heading | all |
+| `lbl_80366F00` | a process script in disc order: the unit list came back during the fade to a class change in the base | all |
+| fn_801D3D3C | faults of the original: the save buffer was freed twice after the first save file was made, and the save menu wrote 11 values into 10 | all |
+
+fn_80056AE0, fn_80027038 and fn_800263A0 only got prototypes that no longer rely on the compiler.
+
+### Left as it is
+
+fn_80149D84 drops volume and pan at the start of a sound; the callers set them again at once. fn_801BEF90 never reads
+`FlashFlag2` (the original too). A freed save slot gets the checksum of the host's byte order; nobody reads it.
+Issue 37 is still unexplained.

@@ -790,6 +790,10 @@ void fn_8006C100(f32 *src, f32 *dst)
 
     PSVECNormalize(vectors.v0, vectors.v0);
     dot = PSVECDotProduct(vectors.v0, vectors.v1);
+#if TARGET_PC   /* the host's rounding can give a little more than 1: acos is nan then and the effect's particles are gone */
+    if (dot > 1.0f) dot = 1.0f;
+    if (dot < -1.0f) dot = -1.0f;
+#endif
 
     if (lbl_803692A0 == dot) {
         PSMTXIdentity(rotation);

@@ -36,7 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "formats"))
 sys.path.insert(0, HERE)
 from font import Font  # noqa: E402
-from font_build import save_sheet  # noqa: E402
+from font_build import save_sheets  # noqa: E402
 from lz10 import _fast_lib, load  # noqa: E402
 from texkeys import xxh64  # noqa: E402
 
@@ -210,10 +210,12 @@ def main():
         ims[g["sheet"]].paste(cell, (g["x"] * a.scale, g["y"] * a.scale))
     d = os.path.join(a.outdir, "textures", "fonts")
     os.makedirs(d, exist_ok=True)
+    jobs = []
     for i, im in enumerate(ims):
         o = f.tex_off + i * f.sheet_bytes
         key = "tex1_%dx%d_%016x_0.png" % (f.sheet_width, f.sheet_height, xxh64(f.raw[o:o + f.sheet_bytes]))
-        save_sheet(im, os.path.join(d, key))
+        jobs.append((im, os.path.join(d, key)))
+    save_sheets(jobs)
     worst = max((e, c) for c, (_, e) in zip(codes, shapes))
     print("Ancient Language script: %d glyphs on %d sheets traced at %dx, largest rms error %.3f (%r)" % (
         len(codes), len(ims), a.scale, worst[0], chr(worst[1])))

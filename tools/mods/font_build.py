@@ -30,6 +30,7 @@ import argparse
 import os
 import struct
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -54,15 +55,23 @@ def char_of(code):
         return None
 
 
+def save_sheets(jobs):
+    """[(sheet, path)] at the same time: writing the PNGs is most of the work, and Pillow does it without
+    the GIL. The files are the same as one after the other"""
+    levels = []
+    for im, path in jobs:
+        levels += sheet_levels(im, path)
+    levels.sort(key=lambda j: -j[0].width)   # the large ones first, the small ones fill the gaps
+    with ThreadPoolExecutor(max(1, min(12, os.cpu_count() or 2))) as ex:
+        list(ex.map(lambda j: Image.merge("RGBA", (j[0],) * 4).save(j[1]), levels))
 
 
-def save_sheet(im, path):
+def sheet_levels(im, path):
     """a sheet (L) as PATH, with the half and quarter size next to it as levels 1 and 2 (_mip1, _mip2):
     on a picture smaller than 4K the 8x sheet alone would skip pixels and give jagged letters"""
-    for i in range(3):
-        if i:
-            im = im.resize((im.width // 2, im.height // 2), Image.BOX)
-        Image.merge("RGBA", (im,) * 4).save("%s%s.png" % (path[:-4], "_mip%d" % i if i else ""))
+    half = im.resize((im.width // 2, im.height // 2), Image.BOX)
+    quarter = half.resize((half.width // 2, half.height // 2), Image.BOX)
+    return [(im, path), (half, path[:-4] + "_mip1.png"), (quarter, path[:-4] + "_mip2.png")]
 
 
 def encode_i4(img):
@@ -114,12 +123,13 @@ def main():
         w, h, xo, yo, adv = raw[o + 8:o + 13]
         recs.append(dict(o=o, code=code, sheet=sheet, x=x, y=y, w=w, h=h,
                          xo=xo - 256 if xo > 127 else xo, yo=yo, adv=adv, tail=raw[o + 13:o + 16]))
+    ink_of = [255 if v > 40 else 0 for v in range(256)]
     for r in recs:
         r["ch"] = char_of(r["code"])
         r["ink"] = None
         if r["w"] and r["h"]:
             box = origs[r["sheet"]].crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]))
-            r["ink"] = box.point(lambda v: 255 if v > 40 else 0).getbbox()
+            r["ink"] = box.point(ink_of).getbbox()
         r["latin"] = r["code"] < 0x100
         r["path"] = a.latin if (a.latin and r["latin"]) else a.font
 
@@ -297,9 +307,11 @@ def main():
     with open(os.path.join(fdir, name), "wb") as fo:
         # PoR: Fonts/*.gcf are stored raw, Fonts/system.cms LZ10
         fo.write(compress(bytes(out)) if name.endswith(".cms") else bytes(out))
+    jobs = []
     for i, s in enumerate(sheets):
         key = "tex1_%dx%d_%016x_0" % (SHEET, SHEET, xxh64(encode_i4(small[i])))
-        save_sheet(s, os.path.join(tdir, key + ".png"))
+        jobs.append((s, os.path.join(tdir, key + ".png")))
+    save_sheets(jobs)
     print("%s: %d glyphs on %d sheets (was %d), size %s, condense %s, Latin text width %.3f of original" % (
         name, len(glyphs), len(sheets), f.sheet_count, size, {k: round(v, 2) for k, v in cond.items()},
         lat_ratio if True in cond else 1.0))

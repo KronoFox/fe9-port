@@ -80,9 +80,17 @@ font mod replaces the font files instead (`fe_font.gcf`: its sheets).
 `tools/mods/build_font_mod.sh` → `build/mods/sharp-font` (link it into the mods folder):
 `talk.gcf` (dialogue, vector spacing), `alpha.gcf`, `bigkana.gcf`, `system.cms` (UI:
 `--keep-advance`, spaces, digits and signs keep their original advance so status columns stay)
-in Palatino / Hiragino, 4x sheets as texture replacements; `system.cmp` rebuilt with
+in Palatino / Hiragino, 8x sheets as texture replacements, each with its 4x and 2x size next to
+it (`_mip1`, `_mip2`: the 8x sheet alone would skip pixels below 4K); `system.cmp` rebuilt with
 `pack_replace.py`. Packs and `.cms` files are LZ10-compressed (`lz10.compress`): the game
 allocates by packed size, a literal-only `system.cmp` (+1 MB) crashed the loader thread.
+Sizes, widths and spacing are always measured at 4x and without Raqm (`Layout.BASIC`), so the
+scale never moves the text and every system gets the same widths from the same fonts.
+
+The game draws its fonts with `GX_NEAR`, right for the GameCube's 1:1 pixels. On an enlarged sheet
+that gave stairs on every slanted line, at any resolution. `port/aurora/patches/0015-short-mip-chains.patch`
+draws replacements with such a short chain of sizes linearly and changes to the next size at half
+size. The mod menu picks the 4x or the 8x sheet by its own size (`levelFor`, gamemenu.cpp).
 
 `fe_font.gcf` holds the script of the Ancient Language (the herons and whoever speaks with them:
 message text between `#F01` and `#F02`, chapters 15, 17, 18, 22, 25, 29 and the endgame). No
@@ -107,7 +115,7 @@ three mods with the Linux release package (no HD texture folder) and run
 
 It compares them with the digests in the table. For a changed mod raise the version, write in its
 note what is new (the player reads it), and store the new digests with `--write`. Sharp font 2 =
-with the Ancient Language script; battle models 2 = Sephiran keeps his map model,
+with the Ancient Language script, 3 = 8x sheets and equal widths; battle models 2 = Sephiran keeps his map model,
 5 = fights on the map with the motions of the map models.
 
 ## Checks

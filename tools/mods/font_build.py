@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a replacement font file (Fonts/*.cms or *.gcf) from a vector font, plus its 4x sheets.
+"""Build a replacement font file (Fonts/*.cms or *.gcf) from a vector font, plus its enlarged sheets.
 (Copied from the FE10 port; PoR writes .gcf fonts uncompressed.)
 
 Why a new file and not only new sheet textures (font_hd.py): the original glyph boxes are
@@ -17,12 +17,12 @@ height, ascent) and gives every glyph a new box that fits the vector glyph:
 
 Output (a mod folder):
   OUT/files/Fonts/<name>.cms                  the new font (LZ10)
-  OUT/textures/fonts/tex1_256x256_<h>_0.png   4x sheet for every 1x sheet (texture replacement)
+  OUT/textures/fonts/tex1_256x256_<h>_0.png   8x sheet for every 1x sheet (texture replacement)
 
-The 1x sheets inside the file are the 4x drawing reduced and quantised to GX I4, so the font
+The 1x sheets inside the file are the enlarged drawing reduced and quantised to GX I4, so the font
 also works with the "fonts = original" texture switch (then softer, but correctly shaped).
 
-Usage: font_build.py FONT.cms OUTDIR VECTOR_FONT [--latin VECTOR_FONT] [--scale 4]
+Usage: font_build.py FONT.cms OUTDIR VECTOR_FONT [--latin VECTOR_FONT] [--scale 8]
 VECTOR_FONT may be "file.ttc#N" to pick face N. Needs Pillow (upscale/venv) and texkeys.py's
 XXH64 helper.
 """
@@ -30,6 +30,7 @@ import argparse
 import os
 import struct
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -42,6 +43,7 @@ from lz10 import compress, load  # noqa: E402
 from texkeys import xxh64  # noqa: E402
 
 SHEET = 256
+M = 4   # sizes, widths and spacing are measured at 4x whatever the drawing scale: a sharper font never moves the text
 
 
 def char_of(code):
@@ -53,6 +55,23 @@ def char_of(code):
         return None
 
 
+def save_sheets(jobs):
+    """[(sheet, path)] at the same time: writing the PNGs is most of the work, and Pillow does it without
+    the GIL. The files are the same as one after the other"""
+    levels = []
+    for im, path in jobs:
+        levels += sheet_levels(im, path)
+    levels.sort(key=lambda j: -j[0].width)   # the large ones first, the small ones fill the gaps
+    with ThreadPoolExecutor(max(1, min(12, os.cpu_count() or 2))) as ex:
+        list(ex.map(lambda j: Image.merge("RGBA", (j[0],) * 4).save(j[1]), levels))
+
+
+def sheet_levels(im, path):
+    """a sheet (L) as PATH, with the half and quarter size next to it as levels 1 and 2 (_mip1, _mip2):
+    on a picture smaller than 4K the 8x sheet alone would skip pixels and give jagged letters"""
+    half = im.resize((im.width // 2, im.height // 2), Image.BOX)
+    quarter = half.resize((half.width // 2, half.height // 2), Image.BOX)
+    return [(im, path), (half, path[:-4] + "_mip1.png"), (quarter, path[:-4] + "_mip2.png")]
 
 
 def encode_i4(img):
@@ -69,13 +88,15 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("font")
     ap.add_argument("--latin")
-    ap.add_argument("--scale", type=int, default=4)
+    ap.add_argument("--scale", type=int, default=8)
     ap.add_argument("--keep-advance", action="store_true",
                     help="UI fonts: spaces, digits and signs keep the original advances (glyph centred where the old "
                          "ink was), only letters take the vector spacing; texts in fixed columns keep their "
                          "layout (PoR status screen: \"Mag 20\", \"Rng 1-2\", \"EX --\")")
     a = ap.parse_args()
     S = a.scale
+    if S < M or S % M:
+        ap.error("--scale: a multiple of %d" % M)
     raw = load(a.cms)
     f = Font(raw)
     origs = []
@@ -83,12 +104,16 @@ def main():
         rows = f.sheet_pixels(i)
         origs.append(Image.frombytes("L", (f.sheet_width, f.sheet_height), bytes(v for r in rows for v in r)))
     fonts = {}
+    K = S // M
 
+    # BASIC: Pillow would otherwise lay text out with Raqm where the system has FriBiDi (Linux), which
+    # gives other widths and a wider font there
     def vfont(path, size):
         k = (path, size)
         if k not in fonts:
             file, _, idx = path.partition("#")
-            fonts[k] = ImageFont.truetype(file, size, index=int(idx or 0))
+            fonts[k] = ImageFont.truetype(file, size, index=int(idx or 0),
+                                          layout_engine=ImageFont.Layout.BASIC)
         return fonts[k]
 
     # --- glyph records in file order
@@ -98,12 +123,13 @@ def main():
         w, h, xo, yo, adv = raw[o + 8:o + 13]
         recs.append(dict(o=o, code=code, sheet=sheet, x=x, y=y, w=w, h=h,
                          xo=xo - 256 if xo > 127 else xo, yo=yo, adv=adv, tail=raw[o + 13:o + 16]))
+    ink_of = [255 if v > 40 else 0 for v in range(256)]
     for r in recs:
         r["ch"] = char_of(r["code"])
         r["ink"] = None
         if r["w"] and r["h"]:
             box = origs[r["sheet"]].crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]))
-            r["ink"] = box.point(lambda v: 255 if v > 40 else 0).getbbox()
+            r["ink"] = box.point(ink_of).getbbox()
         r["latin"] = r["code"] < 0x100
         r["path"] = a.latin if (a.latin and r["latin"]) else a.font
 
@@ -119,15 +145,15 @@ def main():
             continue
         if not r["latin"] or ch.isupper() or ch.isdigit():
             hr.setdefault(r["latin"], []).append((ink[3] - ink[1]) / (vb[3] - vb[1]))
-    size = {k: max(4, int(round(med(v) * ref * S))) for k, v in hr.items()}
+    size = {k: max(4, int(round(med(v) * ref * M))) for k, v in hr.items()}
     for r in recs:
         ch, ink = r["ch"], r["ink"]
         if not ch or not ink or not ch.isalnum():
             continue
         px = size.get(r["latin"]) or size.get(not r["latin"])
         vb = vfont(r["path"], px).getbbox(ch, anchor="ls")
-        if vb[2] - vb[0] > 2 * S:
-            wr.setdefault(r["latin"], []).append((ink[2] - ink[0]) * S / (vb[2] - vb[0]))
+        if vb[2] - vb[0] > 2 * M:
+            wr.setdefault(r["latin"], []).append((ink[2] - ink[0]) * M / (vb[2] - vb[0]))
     cond = {k: min(1.0, med(v)) for k, v in wr.items()}
 
     # Latin spacing from the vector font (its own advance widths and side bearings, condensed
@@ -151,9 +177,9 @@ def main():
             # Latin spaces take the vector font's space width (condensed like the letters),
             # other glyphs without ink keep their original advance
             if ch.isspace() and r["latin"]:
-                tot_new += max(1, round(fnt.getlength(" ") * c / S))
+                tot_new += max(1, round(fnt.getlength(" ") * c / M))
             else:
-                tot_new += r["adv"] if ch.isspace() or not r["ink"] else round(fnt.getlength(ch) * c / S)
+                tot_new += r["adv"] if ch.isspace() or not r["ink"] else round(fnt.getlength(ch) * c / M)
         return tot_new / max(1, tot_old)
     if True in cond:
         # as little condensing as possible: widen until typical text is ~98% of the original width
@@ -166,9 +192,9 @@ def main():
         sfnt = vfont(a.latin or a.font, size[True])
         for r in recs:
             if r["ch"] and r["ch"].isspace() and r["latin"]:
-                r["adv"] = max(1, int(round(sfnt.getlength(" ") * cond[True] / S)))
+                r["adv"] = max(1, int(round(sfnt.getlength(" ") * cond[True] / M)))
 
-    # --- draw every glyph at 4x
+    # --- draw every glyph at the drawing scale S
     glyphs = []
     for r in recs:
         r["img"] = None
@@ -176,7 +202,7 @@ def main():
         if not ch or ch.isspace() or not r["w"] or not r["h"] or not r["ink"]:
             continue
         px = size.get(r["latin"]) or size.get(not r["latin"])
-        fnt = vfont(r["path"], px)
+        fnt = vfont(r["path"], px * K)
         vb = fnt.getbbox(ch, anchor="ls")
         if vb[2] <= vb[0] or vb[3] <= vb[1]:
             continue
@@ -187,7 +213,7 @@ def main():
         if not tb:
             continue
         g = tmp.crop(tb)
-        top4 = vb[1] + (tb[1] - pad)  # ink top relative to the baseline, 4x pixels (negative = above)
+        top = vb[1] + (tb[1] - pad)  # ink top relative to the baseline, S pixels per 1x pixel (negative = above)
         c = cond.get(r["latin"], 1.0)
         g = g.resize((max(1, int(round(g.size[0] * c))), g.size[1]), Image.LANCZOS)
         ink = r["ink"]
@@ -201,25 +227,25 @@ def main():
             # vector font spacing: ink left = pen + left bearing (condensed); advance condensed.
             # The advance must be whole 1x pixels; the glyph is shifted by half of that rounding
             # so it sits centred in its rounded advance, and the ink keeps its sub-pixel position
-            # inside the 4x cell (x_off is whole pixels). Rounding x_off and the advance
+            # inside the enlarged cell (x_off is whole pixels). Rounding x_off and the advance
             # separately left up to 1 px extra gap in narrow fonts (talk_w: "yesterd ay").
-            adv4 = fnt.getlength(ch) * c
-            r["adv"] = max(1, int(round(adv4 / S)))
-            left4 = (vb[0] + (tb[0] - pad)) * c + (r["adv"] * S - adv4) / 2.0
-            xo1 = int(left4 // S)
-            dx = int(round(left4 - xo1 * S))
+            adv = vfont(r["path"], px).getlength(ch) * c / M
+            r["adv"] = max(1, int(round(adv)))
+            left = (vb[0] + (tb[0] - pad)) * c + (r["adv"] - adv) * S / 2.0
+            xo1 = int(left // S)
+            dx = int(round(left - xo1 * S))
         else:
             xo1 = None
-        # 1x box: whole pixels around the 4x drawing
+        # 1x box: whole pixels around the drawing
         if xo1 is None:
             w1 = (g.size[0] + S - 1) // S
             dx = (w1 * S - g.size[0]) // 2
         else:
             w1 = (dx + g.size[0] + S - 1) // S
         h1 = (g.size[1] + S - 1) // S
-        top1 = top4 // S  # floor: 1x row of the ink top relative to the baseline
+        top1 = top // S  # floor: 1x row of the ink top relative to the baseline
         cell = Image.new("L", (w1 * S, h1 * S + S), 0)
-        cell.paste(g, (dx, top4 - top1 * S))
+        cell.paste(g, (dx, top - top1 * S))
         h1 = (cell.getbbox()[3] + S - 1) // S
         cell = cell.crop((0, 0, w1 * S, h1 * S))
         if xo1 is not None:
@@ -234,7 +260,8 @@ def main():
         glyphs.append(r)
 
     # --- shelf packing
-    order = sorted(glyphs, key=lambda r: (-r["new_h"], r["code"]))
+    # Latin first: English text then needs only the first sheet or two (an 8x sheet is 16 MB of video memory)
+    order = sorted(glyphs, key=lambda r: (not r["latin"], -r["new_h"], r["code"]))
     sheets = []
     cur = None
     sx = sy = shelf = 0
@@ -280,9 +307,11 @@ def main():
     with open(os.path.join(fdir, name), "wb") as fo:
         # PoR: Fonts/*.gcf are stored raw, Fonts/system.cms LZ10
         fo.write(compress(bytes(out)) if name.endswith(".cms") else bytes(out))
+    jobs = []
     for i, s in enumerate(sheets):
         key = "tex1_%dx%d_%016x_0" % (SHEET, SHEET, xxh64(encode_i4(small[i])))
-        Image.merge("RGBA", (s, s, s, s)).save(os.path.join(tdir, key + ".png"))
+        jobs.append((s, os.path.join(tdir, key + ".png")))
+    save_sheets(jobs)
     print("%s: %d glyphs on %d sheets (was %d), size %s, condense %s, Latin text width %.3f of original" % (
         name, len(glyphs), len(sheets), f.sheet_count, size, {k: round(v, 2) for k, v in cond.items()},
         lat_ratio if True in cond else 1.0))

@@ -185,7 +185,7 @@ def build_font(files, out, a):
         raise RuntimeError('no vector fonts for the sharp font (--latin / --jp)')
     fb = os.path.join(HERE, 'font_build.py')
     jobs = [('Fonts/talk.gcf', [])] + [('Fonts/' + f, ['--keep-advance']) for f in ('alpha.gcf', 'bigkana.gcf', 'system.cms')]
-    scripts = [[fb, os.path.join(files, f), out, jp, '--latin', latin, '--scale', '4'] + extra for f, extra in jobs]
+    scripts = [[fb, os.path.join(files, f), out, jp, '--latin', latin, '--scale', '8'] + extra for f, extra in jobs]
     scripts.append([os.path.join(HERE, 'font_trace.py'), os.path.join(files, 'Fonts', 'fe_font.gcf'), out])
     # the fonts at the same time, each writes its own files; then the pack that holds some of them
     say('PROGRESS font 0 %d' % (len(scripts) + 1))
@@ -194,7 +194,7 @@ def build_font(files, out, a):
                  os.path.join(out, 'files', 'system.cmp')] +
         ['Fonts/%s=%s' % (f, os.path.join(out, 'files', 'Fonts', f)) for f in ('talk.gcf', 'alpha.gcf', 'bigkana.gcf')])
     with open(os.path.join(out, 'mod.ini'), 'w', encoding='utf-8') as f:
-        f.write('[mod]\nname = Sharp Font\ndescription = Game fonts redrawn with %s, 4x\n'
+        f.write('[mod]\nname = Sharp Font\ndescription = Game fonts redrawn with %s, 8x\n'
                 % os.path.splitext(os.path.basename(latin))[0])
 
 

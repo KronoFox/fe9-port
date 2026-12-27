@@ -15,7 +15,7 @@
                            stick with up/down arrows 21, with left/right arrows 22). The key
                            includes the palette hash, so the button-icons mod's glyphs show.
      Fonts/system.cms      the menu font (map menu, unit menu), read through the disc layer: with
-                           the sharp-font mod on that is the mod's file (and its 4x sheets)
+                           the sharp-font mod on that is the mod's file (and its enlarged sheets)
    The pieces were identified with FE9_TEX_DUMP (the textures Aurora binds when the map menu opens)
    and tools/mods/texkeys.py; see MOD_MENU.md.
 
@@ -54,6 +54,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -136,12 +137,16 @@ uint64_t xxh64(const uint8_t* p, size_t len) {
 struct Img {
     int w = 0, h = 0;
     std::vector<uint8_t> px;
+    std::string bigPath;     /* the same picture at twice the size, loaded when the menu is drawn that large */
+    std::shared_ptr<Img> big;
+    std::once_flag bigOnce;
 };
 struct Tex {
     int w = 0, h = 0;        /* size of the ORIGINAL texture (uv maths); the image may be 4x */
     bool hd = false;
     std::shared_ptr<Img> img;
     ImTextureID id = 0;      /* uploaded to Dear ImGui on first use with a window */
+    bool idBig = false;      /* id is the picture at twice the size */
     unsigned idFrame = 0;    /* emitImGui call that created id: drawn from the next one on */
     explicit operator bool() const { return img != nullptr; }
 };
@@ -159,6 +164,13 @@ std::shared_ptr<Img> fromSurface(SDL_Surface* s) {   /* takes s */
     return img;
 }
 std::shared_ptr<Img> loadPng(const std::string& path) { return fromSurface(SDL_LoadPNG(path.c_str())); }
+/* the size of a picture that fits scale screen pixels per picture unit (the smaller one is a 4x sheet).
+   The menu's pictures have no mipmaps: the 8x sheet in a small window would skip pixels */
+std::shared_ptr<Img> levelFor(const std::shared_ptr<Img>& im, float scale) {
+    if (!im || im->bigPath.empty() || scale <= 4.f) return im;
+    std::call_once(im->bigOnce, [&] { im->big = loadPng(im->bigPath); });
+    return im->big ? im->big : im;
+}
 
 /* one GX texture -> RGBA. white: intensity formats become white with the intensity as alpha */
 void rgb5a3(uint16_t v, uint8_t* o) {
@@ -388,7 +400,10 @@ const Tex& sheet(int i) {
             t.w = gFont.sheetW, t.h = gFont.sheetH;
             std::string key = keyName(t.w, t.h, xxh64(&gFont.data[off], gFont.sheetBytes), 0, false, 0);
             std::string png = fe9_mods_find_texture(key);
-            if (!png.empty() && (t.img = loadPng(png))) t.hd = true;
+            std::string half = fe9_mods_find_texture(key + "_mip1");   /* 8x sheet with its 4x level */
+            const std::string big = half.empty() ? "" : png;
+            if (!half.empty()) png = half;
+            if (!png.empty() && (t.img = loadPng(png))) t.hd = true, t.img->bigPath = big;
             else {
                 t.img = std::make_shared<Img>();
                 t.img->w = t.w, t.img->h = t.h;
@@ -541,8 +556,11 @@ void emitImGui(const Frame& f) {
         switch (c.kind) {
         case Cmd::Image: {
             Tex* t = const_cast<Tex*>(c.tex);
-            if (!t->id && t->img) {
-                t->id = aurora_imgui_add_texture((uint32_t)t->img->w, (uint32_t)t->img->h, t->img->px.data());
+            const std::shared_ptr<Img> im = levelFor(t->img, v.s * ImGui::GetIO().DisplayFramebufferScale.y);
+            const bool big = im != t->img;
+            if (im && (!t->id || (big && !t->idBig))) {
+                t->id = aurora_imgui_add_texture((uint32_t)im->w, (uint32_t)im->h, im->px.data());
+                t->idBig = big;
                 t->idFrame = sEmit;
             }
             if (t->id && t->idFrame != sEmit) dl->AddImage(t->id, P(c.a[0], c.a[1]), P(c.a[2], c.a[3]), ImVec2(c.a[4], c.a[5]), ImVec2(c.a[6], c.a[7]), c.col);
@@ -604,6 +622,7 @@ void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
             if (X1 <= X0 || Y1 <= Y0) break;
             int ix0 = std::max(cl.x0, (int)std::floor(X0)), iy0 = std::max(cl.y0, (int)std::floor(Y0));
             int ix1 = std::min(cl.x1, (int)std::ceil(X1)), iy1 = std::min(cl.y1, (int)std::ceil(Y1));
+            const std::shared_ptr<Img> im = levelFor(c.img, sy);
             for (int y = iy0; y < iy1; y++)
                 for (int x = ix0; x < ix1; x++) {
                     float cx = x + 0.5f, cy = y + 0.5f;
@@ -619,7 +638,7 @@ void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
                     float u = c.a[4] + (c.a[6] - c.a[4]) * (cx - X0) / (X1 - X0);
                     float v = c.a[5] + (c.a[7] - c.a[5]) * (cy - Y0) / (Y1 - Y0);
                     float s[4];
-                    sample(*c.img, u, v, s);
+                    sample(*im, u, v, s);
                     blend(d, s[0] * cr / 255.f, s[1] * cg / 255.f, s[2] * cb / 255.f, s[3] * ca * cov);
                 }
             break;

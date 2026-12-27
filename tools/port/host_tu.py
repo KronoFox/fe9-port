@@ -1700,6 +1700,8 @@ AT_ADDR = re.compile(r"(\]|\w)(\s*:\s*0x[89aAbBcCdDeE][0-9A-Fa-f]{7}\s*)(;)")
 HW_DECL = re.compile(r"^\s*(?:extern\s+)?((?:volatile\s+|const\s+)*)([A-Za-z_][\w ]*?)\s+(\w+)\s*(\[[^\]]*\])?\s*:\s*0x([0-9A-Fa-f]{8})\s*;\s*$")
 
 
+WGP_MACRO = re.compile(r"^\s*#\s*define\s+(\w+)\s+\(\s*\*\s*\(\s*volatile\s+(u8|s8|u16|s16|u32|s32|f32|\w*WGPipe)\s*\*\s*\)\s*0x[Cc][Cc]008000\s*\)\s*$")
+WGP_PTR = re.compile(r"^\s*volatile\s+(?=(?:u8|s8|u16|s16|u32|s32|f32)\s*\*\s*(\w+)\s*=)(u8|s8|u16|s16|u32|s32|f32)\s*\*\s*\w+\s*=\s*\(\s*volatile\s+\2\s*\*\s*\)\s*0x[Cc][Cc]008000\s*;\s*(?:/\*.*\*/)?\s*$")
 WGP_STORE = re.compile(r"\*\s*\(\s*volatile\s+((?:unsigned |signed )?(?:u8|s8|u16|s16|u32|s32|f32|char|short|int|float))\s*\*\s*\)"
                        r"\s*0x[Cc][Cc]008000\s*=(?!=)\s*([^;]+?)\s*;")
 WGP_LANE = {"u8": "1", "s8": "1", "char": "1", "unsigned char": "1", "signed char": "1",
@@ -1832,6 +1834,18 @@ def prepass(lines, fixes):
             if n3 != l:
                 lines[i] = l = n3
                 fixes["wgpipe-call"] += 1
+            # the pipe behind a macro (`#define WG_F32 (*(volatile f32 *)0xCC008000)`, a file's own
+            # GXWGFifo) or a local pointer: the lanes of fe9_wgpipe. The world map's arrows
+            # (fn_801D0480) took a store fault per component, 40 ms a picture in chapter 12
+            mm = WGP_MACRO.match(l) or WGP_PTR.match(l)
+            if mm:
+                lane = "fe9_wgpipe" if "WGPipe" in mm.group(2) else "fe9_wgpipe." + mm.group(2)
+                inc = '#include "fe9/wgpipe.h"\n'
+                if mm.re is WGP_MACRO:
+                    lines[i] = l = inc + "#define %s %s" % (mm.group(1), lane)
+                else:
+                    lines[i] = l = inc + "auto *%s = &%s;" % (mm.group(1), lane)
+                fixes["wgpipe-lane"] += 1
         if "asm" in l:
             m = ASM_DECL.match(mask_line(l))
             if m:

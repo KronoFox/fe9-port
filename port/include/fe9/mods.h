@@ -37,6 +37,8 @@ void fe9_mods_gfx_config(void* auroraConfig);      /* gx_aurora.cpp, before auro
 void fe9_os_set_turbo(float factor);
 float fe9_os_turbo(void);
 
+void fe9_mods_install(void);                /* dvd_dol.cpp: mods built by the last run move in (once, at start) */
+
 /* input.cpp */
 int fe9_input_turbo(void);                  /* 1 while turbo is on */
 void fe9_input_turbo_key(void);             /* test aid (FE9_PAD_CTL "turbo"): switch it */

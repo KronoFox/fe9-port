@@ -5,7 +5,7 @@
  * On the first start of the app everything is built before the game, without a question (setup.cpp;
  * settings.ini mods.setup = done afterwards; the game then starts with the new mods). Also a window from the
  * mod menu ("Build Mods from Disc…"), where the game waits (fe9_mods_menu_open) and new mods are
- * used after a restart.
+ * used after a restart: until then they wait in mods/.new (dvd_dol.cpp fe9_mods_install).
  *
  * Where the builder is:
  *   FE9_MODBUILDER     build_all.py      default: app bundle Contents/Resources/modbuilder/,
@@ -191,8 +191,11 @@ const std::vector<Made>& madeMods() {
     }();
     return v;
 }
-int builtVersion(const fs::path& mod) {   /* 0 = not built */
+/* built by this run, moved in at the next start (dvd_dol.cpp fe9_mods_install) */
+fs::path newMods() { return fs::path(fe9_user_dir()) / "mods" / ".new"; }
+int builtVersion(fs::path mod) {   /* 0 = not built */
     std::error_code ec;
+    if (fs::path n = newMods() / mod.filename(); fs::is_directory(n, ec)) mod = n;
     if (!fs::is_directory(mod, ec)) return 0;
     std::ifstream f(mod / "mod.ini");
     int n = 1;
@@ -404,7 +407,7 @@ void runBuilder(std::vector<std::string> args) {
         gJob = nullptr;
     }
     removeTree(work);
-    removeTree(user / "mods" / ".building");
+    removeTree(newMods() / ".building");
     builderEnded();
 }
 #else
@@ -464,7 +467,7 @@ void start() {
     gDiscDone = gDiscTotal = 0;
     /* -B: no .pyc files written into the (signed, maybe read-only) app package */
     std::vector<std::string> a = {b.py, "-B", "-I", "-X", "utf8", b.script, "--disc", fe9_disc_path(), "--mods",
-                                  (fs::path(fe9_user_dir()) / "mods").string(), "--only", only};
+                                  newMods().string(), "--only", only};
     if (std::string nod = fe9_nod_library(); !nod.empty()) a.insert(a.end(), {"--nod", nod});   /* compressed images */
     if (!b.dir.empty()) {
         std::error_code ec;
@@ -691,7 +694,7 @@ bool draw(bool setup, bool first = false) {
         }
     } else {
         if (anyOk && (fe9ui::footerButton("Restart Now", fe9ui::Primary) || fe9ui::autoPress("again"))) restart();
-        if (fe9ui::footerButton(anyOk ? "Later" : "Close", fe9ui::Secondary)) leave = true;
+        if (fe9ui::footerButton(anyOk ? "Later" : "Close", fe9ui::Secondary) || fe9ui::autoPress("close")) leave = true;
     }
     fe9ui::endPanel();
     if (leave || again) gPhase = 0;
@@ -750,6 +753,7 @@ bool fe9_modbuild_outdated_page(void) {
 bool fe9_modbuild_newer(const std::string& folder, int version, std::string* note) {
     for (const Made& m : madeMods())
         if (m.folder == folder && version < m.version) {
+            if (builtVersion(fs::path(fe9_user_dir()) / "mods" / folder) >= m.version) return false;   /* waits for a restart */
             if (note) *note = m.note;
             return true;
         }

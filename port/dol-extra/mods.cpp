@@ -771,6 +771,7 @@ void fe9_mods_init(void) {
         fprintf(stderr, "fe9-mods: off (FE9_MODS)\n");
         return;
     }
+    fe9_mods_install();
     if (getenv("FE9_MENU") && atoi(getenv("FE9_MENU")) > 0) gMenu = true;   /* open at start (tests) */
     /* FE9_PRINT_WINID=1: the macOS window number, for `screencapture -l N` (captures the window
        with the ImGui overlay, which FE9_SHOT's EFB read-back does not contain) */

@@ -32,6 +32,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <filesystem>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -48,6 +49,7 @@
 
 #include "fe9/discimage.h"
 #include "fe9/host.h"
+#include "fe9/replacefile.h"
 
 extern "C" const char* fe9_user_dir(void);           /* app_mac.cpp */
 extern "C" const char* fe9_setting(const char* key);  /* app_mac.cpp */
@@ -125,9 +127,48 @@ std::string lower(const std::string& p) {
    disc file for every mod that is on (settings.ini mods.<mod>; FE9_MODS=off: none; FE9_MODS_DIR
    overrides the mods folder). The FST entry number stays, the length is the new file's; mods are
    applied in name order, so a later mod wins. Applied when the FST is loaded (restart needed). */
+void applyOverlays();
+}  // namespace
+
+/* The mod builder puts finished mods into <user dir>/mods/.new/<mod>, never in place of a folder this
+   run may be using: the file list and the lengths above are read once, so a file replaced under a
+   running game was cut off or missing (crash at the next load). They move in here, once, before
+   anything reads the mods (mods.cpp fe9_mods_init, after the setup pages; applyOverlays). */
+extern "C" void fe9_mods_install(void) {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    namespace fs = std::filesystem;
+    const fs::path root = fs::path(fe9_user_dir()) / "mods", from = root / ".new";
+    std::error_code ec;
+    std::vector<fs::path> built;
+    for (fs::directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code e2;
+        if (it->path().filename().string()[0] != '.' && fs::is_regular_file(it->path() / "mod.ini", e2)) built.push_back(it->path());
+    }
+    for (const fs::path& n : built) {
+        const fs::path to = root / n.filename(), old = root / (".old-" + n.filename().string());
+        auto move = [](const fs::path& a, const fs::path& b) {
+            return fe9::fileStep([&](std::error_code& e) { fs::rename(a, b, e); });
+        };
+        fs::remove_all(old, ec);
+        const bool had = fs::exists(fs::symlink_status(to, ec));
+        bool ok = !had || move(to, old);   /* a link (a mod of the package) moves as a link */
+        if (ok && !move(n, to)) {
+            ok = false;
+            if (had) move(old, to);
+        }
+        if (ok) fs::remove_all(old, ec);
+        fprintf(stderr, "fe9: mod %s %s\n", n.filename().string().c_str(), ok ? "installed" : "could not be installed: the old one stays");
+    }
+    fs::remove(from, ec);   /* only when empty */
+}
+
+namespace {
 void applyOverlays() {
     const char* e = getenv("FE9_MODS");
     if (e && (!strcmp(e, "off") || !strcmp(e, "0"))) return;
+    fe9_mods_install();
     std::string root = getenv("FE9_MODS_DIR") ? getenv("FE9_MODS_DIR") : std::string(fe9_user_dir()) + "/mods";
     DIR* d = opendir(root.c_str());
     if (!d) return;

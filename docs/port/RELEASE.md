@@ -49,8 +49,10 @@ Dolphin-format pack for this game, read in place, subfolders included. The folde
 folder only when at least a tenth of its textures are ones the game loads (port/dol-extra/hdpack.cpp;
 table hdpack_keys.inc, made by tools/mods/gen_pack_keys.py), and the page says how many it found.
 
-build_all.py runs the three steps at the same time, each in its own folder below `mods/.building`,
-and moves a mod in place when it is complete. build_battle_models.py treats every map folder of a
+build_all.py runs the three steps at the same time, each in its own folder below `.building`,
+and moves a mod in place when it is complete. The game gives it `mods/.new` as the mods folder: the running
+game keeps its file list and the files' lengths, so a finished mod waits there and moves into `mods/` at the
+next start, before anything reads the mods (`fe9_mods_install`, dvd_dol.cpp). build_battle_models.py treats every map folder of a
 model as work of its own, the slow ones first (`SLOW`, only the order), and puts the parts together
 in a fixed order: the mods do not depend on the number of cores or on which part is ready first.
 The fonts of the sharp font are made side by side too. The blur in font_trace.py runs in the C helper

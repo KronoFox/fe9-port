@@ -101,6 +101,7 @@ __attribute__((weak)) void fe9_mods_restart_list(int gameOver);   /* mods.cpp (A
 __attribute__((weak)) int fe9_mods_restart_list_open(void);
 #endif
 void fe9_mods_danger_key(void);             /* mods.cpp: danger-zone key pressed (input thread) */
+void fe9_mods_hints_key(void);              /* mods.cpp: show / hide the button hints (input thread) */
 void fe9_mods_rewind_key(void);             /* mods.cpp: rewind action pressed (input thread) */
 
 /* gameplay.cpp (game hooks; each returns the original behaviour when its switch is off) */

@@ -610,7 +610,12 @@ void fn_8018DDA8(void *arg0) {
     fn_8005C8B4(lbl_80279B1C + 0x105);
 }
 
+#if TARGET_PC /* qw, qh: its size on the screen, 0 = the texture's */
+static inline void Ui_DrawStatusPanelTextureAt(u8 *self, u16 index, f32 x, f32 y, f32 depth, u32 color, s32 alpha,
+                                               f32 qw = 0, f32 qh = 0)
+#else
 static inline void Ui_DrawStatusPanelTextureAt(u8 *self, u16 index, f32 x, f32 y, f32 depth, u32 color, s32 alpha)
+#endif
 {
 #if TARGET_PC /* the texture table entry {tex, palette} is two 32-bit slots */
     ptr32<void> *fn_8006EDD8(s32, s32);
@@ -649,12 +654,38 @@ static inline void Ui_DrawStatusPanelTextureAt(u8 *self, u16 index, f32 x, f32 y
         fn_80007898(1);
         fn_80007870(lbl_8036ADA0);
         fn_80007838(x, y, lbl_8036ADA0, lbl_8036ADA0);
+#if TARGET_PC
+        fn_80007818(x + (qw ? qw : (f32)h), y + (qh ? qh : (f32)w), (f32)h, (f32)w);
+#else
         fn_80007818(x + (f32)h, y + (f32)w, (f32)h, (f32)w);
+#endif
         fn_800076AC(rgb[0], rgb[1], rgb[2], alpha);
         fn_800075D8();
         fn_80007884();
     }
 }
+
+#if TARGET_PC
+extern "C" int fe9_ctrlinfo_place(int image, int button, f32 *q);   /* padlayout.cpp */
+extern "C" int fe9_ctrlinfo_shown(f32 x, f32 y, const u16 *words);  /* gamemenu.cpp: 1 = it draws the panel */
+/* the panel, buttons and words where they are on the controller that is shown; 0 = console places */
+static int CtrlInfo_DrawPlaced(u8 *self) {
+    extern const f32 lbl_8036ADC0, lbl_8036ADD0;
+    s32 *fn_8018D900(s32);
+    f32 q[4], x = *(f32 *)(self + 0x38), y = *(f32 *)(self + 0x3C);
+    if (!fe9_ctrlinfo_place(0, 0, q)) return 0;
+    Ui_DrawStatusPanelTextureAt(self, 0, x + q[0], y + q[1], lbl_8036ADC0, *fn_8018D900(2), 0xFF, q[2], q[3]);
+    for (int i = 0; i < 6; i++) {
+        u16 word = *(u16 *)(self + 0x48 + i * 2);
+        fe9_ctrlinfo_place(i + 2, i, q);
+        Ui_DrawStatusPanelTextureAt(self, (u16)(i + 2), x + q[0], y + q[1], 298.0f, *fn_8018D900(1), 0xFF, q[2], q[3]);
+        if (word == 0xFFFF) continue;
+        fe9_ctrlinfo_place(word, i, q);
+        Ui_DrawStatusPanelTextureAt(self, word, x + q[0], y + q[1], lbl_8036ADD0, *fn_8018D900(1), 0xFF);
+    }
+    return 1;
+}
+#endif
 
 #pragma cplusplus on
 #pragma opt_common_subs off
@@ -763,6 +794,11 @@ extern "C" void fn_8018DE24(void *arg0) {
         fn_80009B8C(0xFF);
         fn_8000A248();
         mode = (base[0x9D] >> 2) & 3;
+#if TARGET_PC
+        if (mode == 0 && (fe9_ctrlinfo_shown(*(f32 *)((u8 *)arg0 + 0x38), *(f32 *)((u8 *)arg0 + 0x3C), (u16 *)((u8 *)arg0 + 0x48)) ||
+                          CtrlInfo_DrawPlaced((u8 *)arg0))) {
+        } else
+#endif
         if (mode == 0) {
             u32 color;
             {

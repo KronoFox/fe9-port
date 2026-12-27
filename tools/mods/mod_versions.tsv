@@ -6,5 +6,5 @@
 # the new build brings. Tabs between the columns.
 # step	folder	version	digest	note
 font	sharp-font	3	78a80d970c81c668cd839485c692b306cf5d6f8ecc5ed7ef76e12e173bfa20b7	Smooth, sharper letters, above all on 4K screens; the same text width on every system.
-icons	button-icons	1	5a5230fd34922e927e4403784bcbc5e4835a75c16005c8db209b40738f4293cb	-
+icons	button-icons	3	5a5230fd34922e927e4403784bcbc5e4835a75c16005c8db209b40738f4293cb	Your keyboard and mouse are a button set of their own, with the keys you have bound.
 battle	battle-models	6	08c24cdc593538a644d8890795c53fc89a8720ca7badc4e4e3e9e755fc7e0338	Thrown axes and javelins are seen flying to the enemy.

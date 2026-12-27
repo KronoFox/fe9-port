@@ -513,6 +513,8 @@ def main():
     c.add_argument("--raw", action="store_true")
     c.add_argument("--out", default=OUT)
     c.add_argument("--no-gen", action="store_true", help="do not write the final TUs")
+    c.add_argument("--changed", action="store_true",
+                   help="only the files changed since the last check; the rest of the status stays")
     a = ap.parse_args()
     if a.cmd == "gen":
         src = os.path.relpath(os.path.abspath(a.src), ROOT)
@@ -535,9 +537,54 @@ def default_files():
     return fs
 
 
+def rows(path):
+    """{file: its lines} of a status table"""
+    r = collections.defaultdict(list)
+    with open(path) as fh:
+        for l in list(fh)[1:]:
+            r[l.split("\t", 1)[0]].append(l)
+    return r
+
+
+# what the result of a check depends on (the other tools of this folder read it)
+TOOLS = ("host_tu.py", "zarg.py", "abiscan.py", "floatargs.py", "varargs.py", "retthis.py", "ptrsub.py")
+
+
+def changed_files(out):
+    """the files to check again after an edit, or None for all of them: first run, a header or one
+    of TOOLS changed, or a function got another signature (its callers' TUs depend on it)"""
+    tsv, defs = os.path.join(out, "status.tsv"), os.path.join(OUT, "defs.tsv")
+    if not all(os.path.exists(p) for p in (tsv, defs, os.path.join(out, "prototypes.tsv"))):
+        return None
+    last = os.path.getmtime(tsv)
+    hs = [f for top in ("include", "src") for f in glob.glob(os.path.join(ROOT, top, "**", "*.h"), recursive=True)]
+    if any(os.path.getmtime(f) > last for f in hs + [os.path.join(ROOT, "tools", "port", t) for t in TOOLS]):
+        return None
+    table = lambda: dict(l.rstrip("\n").split("\t", 1) for l in open(defs))
+    before = table()
+    def_index()
+    after = table()
+    if any(after.get(n) != d for n, d in before.items()):
+        return None
+    known = rows(tsv)
+    return [f for f in default_files() if f not in known or os.path.getmtime(os.path.join(ROOT, f)) > last]
+
+
 def check(a):
+    started = time.time()
     files = [os.path.relpath(os.path.abspath(f), ROOT) for f in a.files] or default_files()
     os.makedirs(a.out, exist_ok=True)
+    kept, kept_protos = {}, {}
+    if a.changed and not a.raw and not a.files:
+        some = changed_files(a.out)
+        if some is not None:
+            again, files = set(some), some
+            kept, kept_protos = ({f: l for f, l in rows(os.path.join(a.out, n)).items()
+                                  if f not in again and os.path.exists(os.path.join(ROOT, f))}
+                                 for n in ("status.tsv", "prototypes.tsv"))
+            print("changed: %s" % (" ".join(files) or "nothing"))
+            if not files:
+                return 0
     if not a.raw:
         def_index()  # build the cache once, before the workers
         if not os.environ.get("HTU_NO_HDR"):
@@ -578,7 +625,11 @@ def check(a):
             if not a.no_gen and not a.raw:
                 dst = os.path.join(a.out, "gen", r["src"] + (".cpp" if r["lang"] == "c++" and not r["src"].endswith(".cpp") else ""))
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
-                open(dst, "w").write(r["text"])
+                if not os.path.exists(dst) or open(dst).read() != r["text"]:   # the build goes by its date
+                    open(dst, "w").write(r["text"])
+        for f in sorted(kept):
+            fh.writelines(kept[f])
+    os.utime(tsv, (started, started))   # a file edited while this ran is checked again next time
     if not a.raw:
         # prototypes taken from the definitions (undeclared / unprototyped calls): proposed
         # fixes; a fix is in the TU only if it compiled better (see the fixes column)
@@ -586,6 +637,8 @@ def check(a):
             fh.write("file\tline\tfunction\tprototype\n")
             for row in sorted(protos):
                 fh.write("%s\t%d\t%s\t%s\n" % row)
+            for f in sorted(kept_protos):
+                fh.writelines(kept_protos[f])
     for cat in ("game", "fepor"):
         print("%-6s ok=%d fail=%d" % (cat, per[(cat, True)], per[(cat, False)]))
         for (c2, cls), n in sorted(errs.items(), key=lambda kv: -kv[1]):

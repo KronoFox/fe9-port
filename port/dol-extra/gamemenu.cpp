@@ -34,14 +34,21 @@
    input while the menu is open, and none after it closes until every button is released.
    Mouse (window): hovering selects, a click activates (on the value: left/right half steps it),
    the wheel moves the selection, right click = back. */
+#include "fe9/cursor.h"
+#include "fe9/encounter.h"
+#include "fe9/extras.h"
 #include "fe9/gamemenu.h"
+#include "fe9/keyicons.h"
 #include "fe9/update.h"
 #include "fe9/mouse.h"
+#include "fe9/ui.h"
 #include "fe9/mods.h"
 
+#include <aurora/aurora.h>
 #include <aurora/imgui.h>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_timer.h>
@@ -133,14 +140,7 @@ uint64_t xxh64(const uint8_t* p, size_t len) {
     return h;
 }
 
-/* RGBA pixels of a texture (the disc image or the HD replacement) */
-struct Img {
-    int w = 0, h = 0;
-    std::vector<uint8_t> px;
-    std::string bigPath;     /* the same picture at twice the size, loaded when the menu is drawn that large */
-    std::shared_ptr<Img> big;
-    std::once_flag bigOnce;
-};
+using Img = Fe9Img;   /* RGBA pixels of a texture (the disc image or the HD replacement) */
 struct Tex {
     int w = 0, h = 0;        /* size of the ORIGINAL texture (uv maths); the image may be 4x */
     bool hd = false;
@@ -167,9 +167,9 @@ std::shared_ptr<Img> loadPng(const std::string& path) { return fromSurface(SDL_L
 /* the size of a picture that fits scale screen pixels per picture unit (the smaller one is a 4x sheet).
    The menu's pictures have no mipmaps: the 8x sheet in a small window would skip pixels */
 std::shared_ptr<Img> levelFor(const std::shared_ptr<Img>& im, float scale) {
-    if (!im || im->bigPath.empty() || scale <= 4.f) return im;
-    std::call_once(im->bigOnce, [&] { im->big = loadPng(im->bigPath); });
-    return im->big ? im->big : im;
+    if (!im || !im->big || scale <= 4.f) return im;
+    std::call_once(im->big->once, [&] { im->big->img = loadPng(im->big->path); });
+    return im->big->img ? im->big->img : im;
 }
 
 /* one GX texture -> RGBA. white: intensity formats become white with the intensity as alpha */
@@ -403,7 +403,10 @@ const Tex& sheet(int i) {
             std::string half = fe9_mods_find_texture(key + "_mip1");   /* 8x sheet with its 4x level */
             const std::string big = half.empty() ? "" : png;
             if (!half.empty()) png = half;
-            if (!png.empty() && (t.img = loadPng(png))) t.hd = true, t.img->bigPath = big;
+            if (!png.empty() && (t.img = loadPng(png))) {
+                t.hd = true;
+                if (!big.empty()) t.img->big = std::make_shared<Fe9Img::Big>(), t.img->big->path = big;
+            }
             else {
                 t.img = std::make_shared<Img>();
                 t.img->w = t.w, t.img->h = t.h;
@@ -689,7 +692,7 @@ void composite(const Frame& f, uint8_t* px, unsigned W, unsigned H) {
 struct Art {
     bool loaded = false;
     Tex top, bottom, side, fill, barEnd, barMid, hand, icons;
-    Tex padBack, padStart;   /* button-icons mod: fe9menu_back / fe9menu_start (no GameCube glyph for Select) */
+    Tex winTop, winBottom, winSide, winFill, plate;   /* the unit menu's window, a name's plate */
     std::string sig;   /* texture switches the art was loaded with */
 };
 Art gArt;
@@ -697,11 +700,11 @@ Art gArt;
 std::string texSignature() {
     std::string s;
     for (const char* k : {"textures.fonts", "textures.other", "textures.icons", "mods.hd-textures", "mods.sharp-font",
-                          "mods.button-icons", "mods.button-icons.variant"}) {
+                          "mods.button-icons"}) {
         const char* v = fe9_setting(k);
         s += std::string(v ? v : "") + "|";
     }
-    return s;
+    return s + fe9_mods_variant_dir("button-icons");
 }
 void loadArt() {
     gArt = Art{};
@@ -712,17 +715,33 @@ void loadArt() {
     gArt.fill = loadTpl("window/xinfo.tpl", 46, false);
     gArt.barEnd = loadTpl("window/xinfo.tpl", 67, true);
     gArt.barMid = loadTpl("window/xinfo.tpl", 68, true);
+    gArt.winTop = loadTpl("window/xinfo.tpl", 51, false);
+    gArt.winBottom = loadTpl("window/xinfo.tpl", 52, false);
+    gArt.winSide = loadTpl("window/xinfo.tpl", 53, false);
+    gArt.winFill = loadTpl("window/xinfo.tpl", 54, false);
+    gArt.plate = loadTpl("window/xinfo.tpl", 31, false);
     gArt.hand = loadTpl("window/route.tpl", 19, false);
+    fe9_cursor_art(gArt.hand.img, gArt.hand.hd);
     gArt.icons = loadTpl("window/icon.tpl", 0, false);
-    for (auto [t, key] : {std::pair<Tex*, const char*>{&gArt.padBack, "fe9menu_back"}, {&gArt.padStart, "fe9menu_start"}}) {
-        std::string p = fe9_mods_find_texture(key);
-        if (!p.empty() && (t->img = loadPng(p))) t->w = t->h = 24, t->hd = true;
-    }
     loadFont();
     gArt.loaded = true;
     fprintf(stderr, "fe9-menu: window art %s%s%s%s, font %s, icons %s\n", gArt.top ? (gArt.top.hd ? "HD" : "disc") : "missing",
             gArt.side ? "" : " (no side)", gArt.fill ? "" : " (no fill)", gArt.hand ? "" : " (no hand)",
             gFont.ok ? (sheet(0).hd ? "HD" : "disc") : "missing", gArt.icons ? (gArt.icons.hd ? "HD" : "disc") : "missing");
+}
+
+/* the icon sheet with the player's keys (keyicons.cpp), made anew when they or the device change */
+void keyArt() {
+    static std::vector<Tex> sSheets;
+    auto s = fe9_keyicons_sheet();
+    if (!s || !gArt.loaded || gArt.icons.img == s) return;
+    auto it = std::find_if(sSheets.begin(), sSheets.end(), [&](const Tex& t) { return t.img == s; });
+    if (it == sSheets.end()) it = sSheets.insert(sSheets.end(), Tex{768, 216, true, std::const_pointer_cast<Img>(s)});
+    if (!it->id) {   /* its picture is there from the next frame on (emitImGui) */
+        if (ImGui::GetCurrentContext() && GImGui->WithinFrameScope) it->id = aurora_imgui_add_texture((uint32_t)s->w, (uint32_t)s->h, s->px.data());
+        if (it->id) return;
+    }
+    gArt.icons = *it;
 }
 
 void img(const Tex& t, float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1,
@@ -805,10 +824,10 @@ void bar(float x0, float y0, float x1, float y1, uint32_t col) {
     img(gArt.barEnd, x1 - ew, y0, x1, y1, 40, 0, 0, 24, col);
 }
 /* button glyph of the icon sheet (row 1, 24-px cells) */
-enum { IC_A = 7, IC_B = 8, IC_STICK_V = 21, IC_STICK_H = 22 };
-float icon(int col, float x, float y, float sz) {
+enum { IC_A = 7, IC_B = 8, IC_X = 11, IC_STICK_V = 21, IC_STICK_H = 22 };
+float icon(int col, float x, float y, float sz, uint32_t tint = IM_COL32_WHITE) {
     if (!gArt.icons) return 0;
-    img(gArt.icons, x, y, x + sz, y + sz, col * 24.f, 24.f, col * 24.f + 24.f, 48.f);
+    img(gArt.icons, x, y, x + sz, y + sz, col * 24.f, 24.f, col * 24.f + 24.f, 48.f, tint);
     return sz;
 }
 
@@ -835,6 +854,7 @@ struct Page {
 };
 void rowsSpeed(GRows& r) {
     fe9_rows_turbo(r);
+    fe9_rows_encounter(r);
     fe9_rows_tempo(r);
     fe9_rows_text(r);
 }
@@ -847,6 +867,7 @@ const Page kPages[] = {
     {"Speed", rowsSpeed},
     {"Rewind and Checkpoints", fe9_rows_rewind},
     {"Game Rules", fe9_rows_rules},
+    {"Extras", fe9_rows_extras},
     {"Controls", fe9_rows_controls},
     {"Battle Models Settings", fe9_rows_battle_models},
     {"Saves", fe9_rows_saves},
@@ -893,7 +914,8 @@ void rowsMain(GRows& r) {
     sec("Rewind and Checkpoints", "Undo your last actions on the map, or save any moment of a chapter and load it later.");
     sec("Restart Chapter", "Start this chapter again from the battle preparations or the base.");
     sec("Game Rules", "How level-ups decide stat gains.");
-    sec("Controls", "Change keys and controller buttons, arrow keys for the camera or the cursor.");
+    sec("Extras", "Everything unlocked, the difficulty Maniac, Japanese movie voices.");
+    sec("Controls", "Keys, mouse and controller buttons, the mouse pointer, how the camera moves.");
     sec("Saves", "Export your saves, import saves from a file or from Dolphin.");
     const std::string update = fe9_update_value();
     sec("Updates", update.empty() ? "Look for a newer version of the game and install it."
@@ -903,6 +925,19 @@ void rowsMain(GRows& r) {
         gClassic = true;
         sound("SFX_SYS_SELECT1");
     }, "Every setting in one window for mouse and keyboard."));
+    static uint64_t asked;   /* once more within five seconds */
+    const bool sure = SDL_GetTicks() - asked < 5000 && asked;
+    r.push_back(grow_action(sure ? "Quit Game: are you sure?" : "Quit Game", [sure] {
+        sound("SFX_SYS_SELECT1");
+        if (!sure) {
+            asked = SDL_GetTicks();
+            return;
+        }
+        fprintf(stderr, "fe9-menu: quit\n");
+        SDL_Event e{};
+        e.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&e);
+    }, "Closes the game. What you have not saved is lost."));
 }
 
 void closeMenu() {
@@ -986,10 +1021,34 @@ void back() {
 
 /* ------------------------------------------------------------------ frame */
 
+struct Rect {
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    bool has(float x, float y) const { return x >= x0 && x < x1 && y >= y0 && y < y1; }
+};
+Rect gHintBack, gHintOk;   /* the menu's prompts as last drawn */
+
 const uint32_t kWhite = IM_COL32(255, 255, 255, 255), kGrey = IM_COL32(160, 150, 150, 255),
                kGold = IM_COL32(246, 226, 160, 255), kWarn = IM_COL32(255, 190, 110, 255),
                kDim = IM_COL32(215, 205, 200, 255), kLine = IM_COL32(190, 190, 200, 110),
                kBar = IM_COL32(255, 222, 200, 64);
+
+/* the prompts at the bottom of a window, centred on cx; where those for B and A are */
+struct Prompt { int ic; const char* t; };
+void hintRow(const std::vector<Prompt>& hs, float cx, float y, Rect& back, Rect& ok) {
+    const float isz = 20, hsc = 0.85f;
+    float tw = 0;
+    for (const Prompt& h : hs) tw += isz + 3 + textW(h.t, hsc) + 12;
+    float x = cx - tw * 0.5f;
+    back = ok = {};
+    for (const Prompt& h : hs) {
+        const float from = x;
+        x += icon(h.ic, x, y, isz) + 3;
+        text(x, y + (isz - gFont.lineH * hsc) * 0.5f, hsc, h.t, kWhite);
+        x += textW(h.t, hsc) + 12;
+        if (h.ic == IC_B) back = {from - 6, y - 4, x - 6, y + isz + 4};
+        if (h.ic == IC_A) ok = {from - 6, y - 4, x - 6, y + isz + 4};
+    }
+}
 
 /* input = false: draw only (the second pass of a frame that changed the page) */
 void drawAndHandle(bool ui, bool input = true) {
@@ -1007,8 +1066,9 @@ void drawAndHandle(bool ui, bool input = true) {
     if (gAnim == 0) gPrev = now;   /* whatever opened the menu is not a press inside it */
     float mU, mV, mCU, mCV;
     int mMoved, mClick, mRClick, mWheel;
-    fe9_mouse_take_menu(&mU, &mV, &mMoved, &mClick, &mCU, &mCV, &mRClick, &mWheel);
-    if (gAnim == 0 || !input) mMoved = mClick = mRClick = mWheel = 0;   /* a resting pointer selects nothing */
+    const bool behind = fe9_mods_window_open() != 0;   /* a window over the menu has the mouse */
+    if (!behind) fe9_mouse_take_menu(&mU, &mV, &mMoved, &mClick, &mCU, &mCV, &mRClick, &mWheel);
+    if (behind || gAnim == 0 || !input) mMoved = mClick = mRClick = mWheel = 0;   /* a resting pointer selects nothing */
     int dir = 0;
     if (input) {
         static const int kDirs[4] = {A_UP, A_DOWN, A_LEFT, A_RIGHT};
@@ -1107,7 +1167,8 @@ void drawAndHandle(bool ui, bool input = true) {
             sel = hover;
             sound("SFX_SYS_CURSOR_WINDOW_MOVE1");
         }
-        int hit = mClick ? rowAt(cx, cy) : -1;
+        const bool onBack = mClick && gHintBack.has(cx, cy);
+        int hit = !mClick ? -1 : gHintOk.has(cx, cy) ? sel : rowAt(cx, cy);
         if (mClick && traceMenu()) fprintf(stderr, "fe9-menu: click at %.0f,%.0f row %d\n", cx, cy, hit);
         if (hit >= 0) {
             GRow& r = rows[hit];
@@ -1120,8 +1181,8 @@ void drawAndHandle(bool ui, bool input = true) {
             } else {
                 activate(r);
             }
-        } else if (mClick && (cx < x0 || cx > x1 || cy < y0 || cy > y1)) {
-            back();   /* a click outside the window: back / close */
+        } else if (onBack || (mClick && (cx < x0 || cx > x1 || cy < y0 || cy > y1))) {
+            back();   /* the Back prompt, a click outside the window: back / close */
         } else if (mClick && cy < rowTop && cy >= y0 && scroll > 0.5f) {
             sel = step(rows, sel, -1), sound("SFX_SYS_CURSOR_WINDOW_MOVE1");   /* the scroll marks */
         } else if (mClick && cy > rowBot && cy < helpY - 4 && scroll < total - area - 0.5f) {
@@ -1225,22 +1286,13 @@ void drawAndHandle(bool ui, bool input = true) {
     }
     {   /* button hints, as in the game's help bars */
         const GRow& r = rows[sel];
-        float isz = 20, hsc = 0.85f, y = hintY;
-        struct H { int ic; const char* t; };
-        std::vector<H> hs;
+        std::vector<Prompt> hs;
         hs.push_back({IC_STICK_V, "Select"});
         if (r.kind == GRow::Choice || r.kind == GRow::Toggle) hs.push_back({IC_STICK_H, "Change"});
         hs.push_back({IC_B, gStack.empty() ? "Close" : "Back"});
         if (r.kind == GRow::Section) hs.push_back({IC_A, "Open"});
         else if (r.kind == GRow::Action && r.enabled) hs.push_back({IC_A, "Confirm"});
-        float tw = 0;
-        for (auto& h : hs) tw += isz + 3 + textW(h.t, hsc) + 12;
-        float x = (x0 + x1) * 0.5f - tw * 0.5f;
-        for (auto& h : hs) {
-            x += icon(h.ic, x, y, isz) + 3;
-            text(x, y + (isz - gFont.lineH * hsc) * 0.5f, hsc, h.t, kWhite);
-            x += textW(h.t, hsc) + 12;
-        }
+        hintRow(hs, (x0 + x1) * 0.5f, hintY, gHintBack, gHintOk);
     }
 }
 
@@ -1358,42 +1410,88 @@ int fe9_gamemenu_pad(void* status) {
     return 0;
 }
 
+/* ---- prompts over the game: what to press for a control, in the look the player uses ---- */
+static View gView;   /* of the overlay being made */
+static void overlayBegin(int drawUi) {
+    if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
+    gRec = std::make_shared<Frame>();
+    gView = drawUi ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
+    gRec->picW = gView.picW;
+}
+static void overlayEnd(int drawUi) {
+    if (drawUi) emitImGui(*gRec);
+    if (gLast) gLast->cmds.insert(gLast->cmds.end(), gRec->cmds.begin(), gRec->cmds.end());   /* screenshots */
+    else gLast = gRec;
+    gRec = nullptr;
+}
+static bool hints(const char* least) {   /* input.hints = all | game | off: at least this much */
+    const char* v = fe9_setting_str("input.hints", "all");
+    return strcmp(v, "off") != 0 && (strcmp(least, "game") == 0 || strcmp(v, "game") != 0);
+}
+static const char* const kBarEnv = getenv("FE9_BATTLE_BAR");   /* scripted runs: 0 | 1 | pad (its icons) */
+/* keys and mouse buttons, not a controller's */
+static bool promptKeys() { return !(kBarEnv && *kBarEnv == 'p') && (fe9_input_by_key() || fe9_keyicons_shown()); }
+/* one input h units high: name as fe9_input_prompt (keys) or fe9_input_prompt_pad says; its width */
+static float cap(const std::string& name, bool keys, float x, float y, float h, uint32_t tint, bool draw, bool wide = true) {
+    static std::map<std::string, Tex> sPics;
+    const float s = gView.s > 1 ? gView.s : 3.f;
+    const int px = std::max(8, (int)std::lround(h * s / 2) * 2);
+    if (!keys && fe9_mods_variant_dir("button-icons").empty()) {   /* the game's own GameCube buttons */
+        static const std::pair<const char*, int> kSheet[] = {{"south", IC_A}, {"east", IC_B}, {"west", IC_X}, {"north", 10}, {"start", 18}};
+        for (auto& [role, col] : kSheet)
+            if (name == role) return draw ? icon(col, x, y, h, tint) : h;
+    }
+    Tex& t = sPics[(keys ? wide ? "K" : "k" : fe9_mods_variant_dir("button-icons") + fe9_input_pad_style()) + "|" + name + "|" + std::to_string(px)];
+    if (!t.w) {
+        t.img = std::const_pointer_cast<Img>(keys ? fe9_key_picture(name, px, wide) : fe9_pad_picture(name, px));
+        t.w = t.img ? t.img->w : 1, t.h = t.img ? t.img->h : 1;
+    }
+    if (t) {   /* pixel for pixel */
+        const float w = t.w / s;
+        if (draw) {
+            const float X = (std::round(gView.ox + x * s) - gView.ox) / s, Y = (std::round(gView.oy + y * s) - gView.oy) / s;
+            img(t, X, Y, X + w, Y + t.h / s, 0, 0, (float)t.w, (float)t.h, tint);
+        }
+        return w;
+    }
+    /* no picture: a plain cap with the name */
+    const std::string word = toGame(name.compare(0, 6, "Mouse ") ? name : name.substr(6));
+    const float sc = h / gFont.lineH * 0.72f, w = std::max(textW(word, sc) + 10, h);
+    auto fade = [&](uint32_t c) { return (c & ~IM_COL32_A_MASK) | (tint & IM_COL32_A_MASK); };
+    if (draw) {
+        cmdRect(x, y, x + w, y + h, fade(IM_COL32(20, 20, 26, 255)));
+        cmdRect(x + 1, y + 1, x + w - 1, y + h - 1, fade(IM_COL32(150, 154, 166, 255)));
+        cmdRect(x + 1, y + 1, x + w - 1, y + h - 1 - h * 0.12f, fade(IM_COL32(236, 238, 243, 255)));
+        text(x + (w - textW(word, sc)) * 0.5f, y + (h * 0.9f - gFont.lineH * sc) * 0.5f, sc, word, fade(IM_COL32(30, 32, 40, 255)), false);
+    }
+    return w;
+}
+static float prompt(const char* control, float x, float y, float h, uint32_t tint, bool draw) {
+    const bool keys = promptKeys();
+    const std::string name = keys ? fe9_input_prompt(control) : fe9_input_prompt_pad(control);
+    return name.empty() ? 0 : cap(name, keys, x, y, h, tint, draw);
+}
+
 /* the title screen's file menu (fn_801D3D3C, main list shown): a line at the bottom says how to
    open the mod menu, and a click on it opens it (Enzo, 2026-12-20). Picture units (448 high);
    the file menu's 2D space is the frame buffer (608 x 448). */
 static std::atomic<int> gTitleTick{0};   /* fe9_title_menu_tick calls; read by the frame */
 static int gTitleSeenAt = -100, gFrames;
 static const float kHintSc = 0.8f;
-/* "Mod Settings: Press [Select] or hold [Start] (F1) anywhere" with the controller's glyphs
-   (button-icons mod; without it: GameCube Start from the icon sheet, Select as a word). Returns
-   the width; draws at (x, y) when draw is set. */
+/* "Mod Settings [F1]", with a controller "Mod Settings [Select] or hold [Start]". Returns the width;
+   draws at (x, y) when draw is set. */
 static float titleHintRun(float x, float y, bool draw) {
-    float lh = gFont.lineH * kHintSc, isz = lh + 4, x0 = x;
+    const float lh = gFont.lineH * kHintSc, h = lh + 4, x0 = x;
     auto word = [&](const char* t) {
-        std::string g = toGame(t);
-        if (draw) text(x, y, kHintSc, g, kGold);
-        x += textW(g, kHintSc);
+        if (draw) text(x, y, kHintSc, t, kGold);
+        x += textW(t, kHintSc);
     };
-    auto glyph = [&](const Tex& t, int sheetCol, const char* fallback) {
-        float iy = y + (lh - isz) * 0.5f;
-        if (t) {
-            if (draw) img(t, x, iy, x + isz, iy + isz, 0, 0, 24, 24);
-        } else if (sheetCol >= 0 && gArt.icons) {
-            if (draw) icon(sheetCol, x, iy, isz);
-        } else {
-            word(fallback);
-            return;
-        }
-        x += isz;
-    };
-    word("Mod Settings: Press ");
-    glyph(gArt.padBack, -1, "Select");
-    word(" or hold ");
-    glyph(gArt.padStart, 18, "Start");   /* sheet row 1, col 18: Start */
-    static std::string key;   /* the mod menu's key, looked up once a second */
-    static int keyFrame = -100;
-    if (gFrames - keyFrame > 60) key = fe9_input_key_name("menu"), keyFrame = gFrames;
-    word(key.empty() ? " anywhere" : (" (" + key + ") anywhere").c_str());
+    word("Mod Settings  ");
+    x += prompt("menu", x, y + (lh - h) * 0.5f, h, IM_COL32_WHITE, draw);
+    if (!promptKeys()) {
+        word("  or hold  ");
+        x += prompt("start", x, y + (lh - h) * 0.5f, h, IM_COL32_WHITE, draw);
+    }
     return x - x0;
 }
 static void titleHintRect(float picW, float* x0, float* y0, float* x1, float* y1) {
@@ -1422,17 +1520,26 @@ static bool titleHintOn() {   /* not in scripted runs (their screenshots), unles
     static int on = getenv("FE9_TITLE_HINT") ? atoi(getenv("FE9_TITLE_HINT")) : !fe9_app_automated();
     return on != 0;
 }
+/* how far a prompt near the edge moves so that it stands where the curved CRT look shows (x, y) */
+static ImVec2 curveShift(float x, float y) {
+    const float w = gRec->picW + 2 * gRec->side, tu = (x + gRec->side) / w, tv = y / 448.f;
+    float u = tu, v = tv;
+    for (int i = 0; i < 4; i++) {
+        float pu = u, pv = v;
+        aurora_crt_point(&pu, &pv);
+        u += tu - pu, v += tv - pv;
+    }
+    return {(u - tu) * w, (v - tv) * 448.f};
+}
 static void titleHint(int drawUi) {
     gFrames++;
     if (!titleHintOn()) return;
     if (gTitleTick.exchange(0)) gTitleSeenAt = gFrames;
     if (gFrames - gTitleSeenAt > 2 || fe9_mods_settings_open()) return;
-    if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
-    gRec = std::make_shared<Frame>();
-    View v = drawUi ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
-    gRec->picW = v.picW;
+    overlayBegin(drawUi);
     float x0, y0, x1, y1;
-    titleHintRect(v.picW, &x0, &y0, &x1, &y1);
+    titleHintRect(gView.picW, &x0, &y0, &x1, &y1);
+    if (const ImVec2 d = curveShift(x1, y1); drawUi) x0 += d.x, x1 += d.x, y0 += d.y, y1 += d.y;
     cmdRect(x0, y0, x1, y1, IM_COL32(0, 0, 0, 150));
     titleHintRun(x0 + 14, y0 + 5, true);
     static std::string note;   /* a newer version, looked up once a second */
@@ -1442,9 +1549,175 @@ static void titleHint(int drawUi) {
         cmdRect(x1 - w, y0 - 4 - h, x1, y0 - 4, IM_COL32(0, 0, 0, 150));
         text(x1 - w + 14, y0 - 4 - h + 5, kHintSc, note, kWhite);
     }
-    if (drawUi) emitImGui(*gRec);
-    gLast = gRec;   /* screenshots */
-    gRec = nullptr;
+    overlayEnd(drawUi);
+}
+
+/* a fight or a staff (encounter.cpp), bottom right: the speed now with the button that changes it, and
+   the pause button; the player's keys while playing by keyboard. It fades in and out, and nothing in
+   it moves when the speed changes. Returns the width; draws at (x, y) when draw is set. */
+static const float kBarSc = 0.86f;
+static float battleBarRun(float x, float y, float alpha, bool draw) {
+    const float lh = gFont.lineH * kBarSc, isz = lh + 6, x0 = x;
+    const bool paused = fe9_encounter_paused(), keys = hints("game");   /* without: the state alone, while it is not the usual one */
+    auto fade = [&](uint32_t c) { return (c & ~IM_COL32_A_MASK) | (uint32_t)((c >> IM_COL32_A_SHIFT) * alpha) << IM_COL32_A_SHIFT; };
+    auto word = [&](const std::string& t, uint32_t col, float slot) {
+        if (draw) text(x, y, kBarSc, t, fade(col));
+        x += std::max(slot, textW(t, kBarSc));
+    };
+    auto button = [&](const char* control) { if (keys) x += prompt(control, x, y + (lh - isz) * 0.5f, isz, fade(IM_COL32_WHITE), draw) + 5; };
+    const float f = fe9_mods_speed();
+    if (fe9_setting_float("speed.hold", 3.f) > 1.f && (keys || (f > 1.f && !paused))) {
+        char v[16];
+        snprintf(v, sizeof v, "%gx", f);
+        const bool fast = f > 1.f && !paused;
+        const uint32_t on = paused ? kDim : fast ? kGold : kWhite, off = IM_COL32(255, 255, 255, 60);
+        button("a");
+        word("Speed", on, 0);
+        x += 7;
+        const float h = lh * 0.52f, w = h * 0.8f, top = y + (lh - h) * 0.5f;
+        if (draw)
+            for (int i = 0; i < 2; i++)
+                cmdTri(x + i * w, top, x + i * w + w, top + h * 0.5f, x + i * w, top + h, fade(i && !fast ? off : on));
+        x += 2 * w + 5;
+        word(v, on, textW("4x", kBarSc));
+        x += 18;
+    }
+    if (fe9_setting_bool("speed.pause", 1) && (keys || paused)) {
+        button("x");
+        word(!keys ? "Paused" : paused ? "Resume" : "Pause", paused ? kGold : kWhite, std::max(textW("Resume", kBarSc), textW("Pause", kBarSc)));
+        x += 18;
+    }
+    return std::max(0.f, x - 18 - x0);
+}
+static void battleBar(int drawUi) {
+    static const bool allowed = kBarEnv ? *kBarEnv != '0' : !fe9_app_automated();   /* their screenshots stay */
+    static float alpha;
+    static uint64_t last;
+    const uint64_t now = SDL_GetTicks();
+    const float dt = std::min<uint64_t>(now - last, 100) / 1000.f;
+    last = now;
+    const bool on = allowed && fe9_encounter_on() && !fe9_hud_battle() && fe9_setting_bool("speed.display", 1);
+    alpha = std::clamp(alpha + (on ? dt / 0.18f : -dt / 0.25f), 0.f, 1.f);
+    if (alpha <= 0.f) return;
+    overlayBegin(drawUi);
+    if (const float w = battleBarRun(0, 0, alpha, false); w > 0) {
+        const float h = gFont.lineH * kBarSc + 12, edge = gView.picW + gRec->side;
+        const ImVec2 d = drawUi ? curveShift(edge, 448 - 12) : ImVec2();
+        const float x1 = edge + d.x, x0 = x1 - w - 16, y0 = 448 - 12 - h + d.y;
+        for (int i = 0; i < 24; i++)   /* the band fades out to the left */
+            cmdRect(x0 - 48 + i * 2, y0, x0 - 46 + i * 2, y0 + h, IM_COL32(0, 0, 0, (int)(135 * alpha * i / 24)));
+        cmdRect(x0, y0, x1, y0 + h, IM_COL32(0, 0, 0, (int)(135 * alpha)));
+        battleBarRun(x0, y0 + 6, alpha, true);
+    }
+    overlayEnd(drawUi);
+}
+
+/* ---- the controls on the map: beside what the game's own corner panel lists (E_CtrlInfo,
+   fn_8018DE24) also the camera, the danger zone, rewind, turbo ... With the Keyboard button set this
+   takes the place of the game's panel; with a controller's it stands above it. It comes and goes
+   with that panel. settings.ini input.hints = all | game | off ---- */
+static struct { std::atomic<int> tick{0}; float x, y; uint16_t word[6]; } gPanel;
+static bool mapKeysOn() {   /* not in scripted runs (their screenshots), unless FE9_MAP_KEYS=1 */
+    static const int allowed = getenv("FE9_MAP_KEYS") ? atoi(getenv("FE9_MAP_KEYS")) : !fe9_app_automated();
+    return allowed != 0;
+}
+/* the game draws its panel (176 x 112) at x, y with these words; 1: it need not, ours has them too */
+extern "C" int fe9_ctrlinfo_shown(float x, float y, const uint16_t* words) {
+    gPanel.x = x, gPanel.y = y;
+    memcpy(gPanel.word, words, sizeof gPanel.word);
+    gPanel.tick++;
+    return !hints("game") || fe9_hud_map() || (mapKeysOn() && fe9_keyicons_shown());
+}
+static bool panelOut() {   /* the panel is in the picture; its words stay while it slides out */
+    static int seenAt = -100;
+    if (gPanel.tick.exchange(0)) seenAt = gFrames;
+    return gFrames - seenAt <= 2;
+}
+/* window/ctrlinfo's pictures 8..22 in words */
+static const char* const kWords[15] = {"Conditions", "Next Unit", "Other Unit", "Map Menu", "Map Menu", "Move", "Status", "Range: On",
+                                       "Range: Off", "Show Range", "Order", "Back", "End", "Cancel", "Help"};
+extern "C" const char* fe9_ctrlinfo_word(int button) {
+    if (!panelOut() || gPanel.x > 520 || button < 0 || button > 5) return nullptr;
+    const uint16_t w = gPanel.word[button];
+    return w >= 8 && w <= 22 ? kWords[w - 8] : nullptr;
+}
+struct Hint {
+    std::vector<std::string> in;   /* inputs, or a controller's buttons */
+    const char* label;
+    bool on;                       /* a switch that is on now */
+};
+static void mapKeys(int drawUi) {
+    const bool out = panelOut();
+    /* the port's own controls while the map cursor is there (not in the menus over the map); what the
+       panel said last stays while it slides out */
+    const float away = std::clamp((gPanel.x - 412) / (630 - 412), 0.f, 1.f);   /* its places in the game */
+    static bool cursor;
+    if (away <= 0) cursor = fe9_mouse_map_shown();
+    const bool whole = fe9_keyicons_shown(), keys = promptKeys(), extras = cursor && hints("all");
+    if (!out || fe9_hud_map() || !mapKeysOn() || !hints("game") || !(whole || extras) || !gFont.lineH) return;
+    std::vector<Hint> left, right;
+    auto add = [&](std::vector<Hint>& to, const char* label, std::initializer_list<const char*> controls, bool on = false) {
+        Hint h{{}, label, on};
+        for (const char* c : controls)
+            if (std::string n = keys ? fe9_input_prompt(c) : fe9_input_prompt_pad(c); !n.empty()) h.in.push_back(n);
+        if (h.in == std::vector<std::string>{"Up", "Left", "Down", "Right"}) h.in = {"Arrows"};
+        if (h.in.size() == 2 && h.in[0] == "Mouse Wheel Up" && h.in[1] == "Mouse Wheel Down") h.in = {"Mouse Wheel"};
+        if (h.in.empty()) return;
+        for (Hint& t : to)   /* two ways to the same thing: one line */
+            if (!strcmp(t.label, label)) return (void)t.in.insert(t.in.end(), h.in.begin(), h.in.end());
+        to.push_back(std::move(h));
+    };
+    if (whole) {
+        static const char* const kButtons[6] = {"a", "b", "x", "y", "z", "start"};
+        for (int i = 0; i < 6; i++)
+            if (gPanel.word[i] >= 8 && gPanel.word[i] <= 22) add(left, kWords[gPanel.word[i] - 8], {kButtons[i]});
+    }
+    if (extras) {
+        std::vector<Hint> more;
+        if (keys) {
+            if (strcmp(fe9_setting_str("input.arrows", "camera"), "cursor") != 0) add(more, "Camera", {"cam_up", "cam_left", "cam_down", "cam_right"});
+            add(more, "Turn", {"turn_left", "turn_right"});
+            add(more, "Zoom", {"zoom_in", "zoom_out"});
+        } else {
+            add(more, "Camera", {"c_left"});
+            add(more, "Zoom", {"l"});
+        }
+        add(more, "Danger Zone", {"danger"}, fe9_setting_bool("map.danger_zone", 0));
+        if (fe9_rewind_enabled()) add(more, "Rewind", {"rewind"});
+        add(more, "Turbo", {"turbo"}, fe9_input_turbo());
+        if (fe9_checkpoints_enabled() && fe9_setting_bool("checkpoints.keys", 1)) add(more, "Save, Load", {"checkpoint_save", "checkpoint_load"});
+        add(whole ? left : more, "Mod Settings", {"menu"});
+        add(whole ? left : more, "Hide Hints", {"hints"});
+        for (size_t i = 0; i < more.size(); i++) (whole || i >= (more.size() + 1) / 2 ? right : left).push_back(std::move(more[i]));
+    }
+    if (left.empty() && right.empty()) return;
+    overlayBegin(drawUi);
+    const float sc = 0.56f, lh = gFont.lineH * sc, h = 12.5f, rowH = 13.8f, pad = 6, gap = 3, between = 10;
+    auto width = [&](const Hint& t) {
+        float w = gap + textW(t.label, sc);
+        for (const std::string& n : t.in) w += cap(n, keys, 0, 0, h, 0, false, false) + 1;
+        return w;
+    };
+    auto column = [&](const std::vector<Hint>& v, float x, float y) {
+        for (const Hint& t : v) {
+            float cx = x;
+            for (const std::string& n : t.in) cx += cap(n, keys, cx, y + (rowH - h) * 0.5f, h, IM_COL32_WHITE, true, false) + 1;
+            text(cx + gap, y + (rowH - lh) * 0.5f, sc, t.label, t.on ? kGold : kWhite);
+            y += rowH;
+        }
+    };
+    float w[2] = {};
+    for (const Hint& t : left) w[0] = std::max(w[0], width(t));
+    for (const Hint& t : right) w[1] = std::max(w[1], width(t));
+    const float all = w[0] + w[1] + (w[0] > 0 && w[1] > 0 ? between : 0) + 2 * pad, tall = std::max(left.size(), right.size()) * rowH + 2 * pad - 3;
+    /* the game's panel: right edge and, when ours takes its place, bottom */
+    float x1 = (412 + 176) / 608.f * gView.picW + gRec->side + away * (all + 40), y1 = whole ? gPanel.y + 112 : gPanel.y - 4;
+    if (const ImVec2 d = curveShift(x1, y1); drawUi) x1 += d.x, y1 += d.y;
+    const float x0 = x1 - all, y0 = y1 - tall;
+    cmdRect(x0, y0, x1, y1, IM_COL32(0, 0, 0, 150));
+    column(left, x0 + pad, y0 + pad - 1.5f);
+    column(right, x1 - pad - w[1], y0 + pad - 1.5f);
+    overlayEnd(drawUi);
 }
 
 /* a short message without a window ("Checkpoint saved"), 3 s of real time */
@@ -1456,10 +1729,8 @@ extern "C++" void fe9_gamemenu_notice(const std::string& t) {
 }
 static void drawNotice(int drawUi) {
     if (SDL_GetTicks() >= sNoticeUntil) return;
-    if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
-    gRec = std::make_shared<Frame>();
-    View v = drawUi ? view() : View{0, 0, 1, 448.f * 4.f / 3.f};
-    gRec->picW = v.picW;
+    overlayBegin(drawUi);
+    const View& v = gView;
     /* the text's own width goes to ellipsize: "w - 36" could round below it and cut a text that fits */
     float sc = 0.95f;
     const float room = v.picW - 52;
@@ -1469,9 +1740,7 @@ static void drawNotice(int drawUi) {
     cmdRect(x, y, x + w, y + 1, kLine);
     cmdRect(x, y + h - 1, x + w, y + h, kLine);
     text(x + 18, y + 6, sc, ellipsize(sNotice, sc, tw), kWhite);
-    if (drawUi) emitImGui(*gRec);
-    gLast = gRec;   /* screenshots */
-    gRec = nullptr;
+    overlayEnd(drawUi);
 }
 
 /* pictures of list entries (PNG data from the owner of the list), kept once loaded; without one
@@ -1493,7 +1762,13 @@ static const Tex* cardPicture(const std::string& key, fe9_picture_load load) {
 }
 /* a small list in the mod menu's style (the rewind window, mods.cpp): the game's window, title,
    rows with the selection bar and the gauntlet, a grey note row, help line and button hints.
-   Input stays with the caller. */
+   The controller stays with the caller; for the mouse it asks fe9_gamemenu_window_mouse. */
+static struct {
+    float picW;
+    Rect box, rows, back, ok;   /* rows: the visible entries, each rowH high from entry first on */
+    float rowH;
+    int first, anim, mouseSel;  /* mouseSel: the entry the mouse selected last, -1 none */
+} sWin = {0, {}, {}, {}, {}, 1, 0, 0, -1};
 static void pickerWindow(int drawUi, const char* title, const std::vector<Fe9Card>& cards, int sel, const char* note,
                          const char* help, const char* confirm, const std::string& big, fe9_picture_load load) {
     const int n = (int)cards.size();
@@ -1511,6 +1786,9 @@ static void pickerWindow(int drawUi, const char* title, const std::vector<Fe9Car
     if (tall) rowH = shotH + 5;
     const int kVis = tall ? 5 : 8;
     int vis = std::min(n, kVis), first = std::clamp(sel - kVis / 2, 0, std::max(0, n - kVis));
+    if (anim == 0) sWin.mouseSel = -1;
+    if (sel == sWin.mouseSel)   /* the list stays under the pointer */
+        first = std::clamp(std::clamp(sWin.first, sel - kVis + 1, sel), 0, std::max(0, n - kVis));
     float wU = 400.f;   /* wider when an entry needs it ("Ch.26, Turn 10: Ike defeated Soldier") */
     for (int i = 0; i < n; i++) wU = std::max(wU, std::max(textW(toGame(cards[i].text.c_str()), sc), textW(toGame(cards[i].sub.c_str()), 0.85f)) + textX + 46 + 30);
     wU = std::min(wU, std::min(picW - 60.f, tall ? 600.f : 540.f));
@@ -1521,7 +1799,11 @@ static void pickerWindow(int drawUi, const char* title, const std::vector<Fe9Car
         rest = nl == std::string::npos ? "" : rest.substr(nl + 1);
     }
     if (hl.size() > 3) hl.resize(3);
-    float hU = 18 + gFont.lineH * 1.15f + 12 + (bigH ? bigH + 8 : 0) + vis * rowH + (n > vis ? 8 : 0) + (note ? noteH : 0) + 10 + hl.size() * gFont.lineH * helpSc + 8 + 20 + 22;
+    static std::string of;   /* the window keeps its size while the selection goes over its entries */
+    static size_t helpLines;
+    if (const std::string now = std::string(title) + char('0' + n % 64); anim == 0 || now != of) of = now, helpLines = 0;
+    helpLines = std::max(helpLines, hl.size());
+    float hU = 18 + gFont.lineH * 1.15f + 12 + (bigH ? bigH + 8 : 0) + vis * rowH + (n > vis ? 8 : 0) + (note ? noteH : 0) + 10 + helpLines * gFont.lineH * helpSc + 8 + 20 + 22;
     float x0 = (picW - wU) * 0.5f, x1 = x0 + wU, y0 = (picH - hU) * 0.5f, y1 = y0 + hU;
     float fade = std::min(1.f, (anim + 1) / 8.f), slide = (1.f - fade) * 10;
     cmdDim(picW, picH, 110 * fade);
@@ -1544,6 +1826,8 @@ static void pickerWindow(int drawUi, const char* title, const std::vector<Fe9Car
         rowTop += bigH + 8;
     }
     float y = rowTop;
+    sWin.picW = picW, sWin.anim = anim, sWin.first = first, sWin.rowH = rowH;
+    sWin.box = {x0, y0, x1, y1}, sWin.rows = {x0, rowTop, x1, rowTop + vis * rowH};
     for (int i = first; i < first + vis; i++, y += rowH) {
         bool on = i == sel;
         if (on) bar(x0 + 22, y, x1 - 12, y + rowH, kBar);
@@ -1573,18 +1857,7 @@ static void pickerWindow(int drawUi, const char* title, const std::vector<Fe9Car
     float helpY = y + 10;
     cmdLine(x0 + 26, helpY - 5, x1 - 26, helpY - 5, kLine, 0.8f);
     for (size_t k = 0; k < hl.size(); k++) text(x0 + 32, helpY + k * gFont.lineH * helpSc, helpSc, hl[k], kDim);
-    {
-        float isz = 20, hsc = 0.85f, hy = y1 - 22 - 20;
-        struct H { int ic; const char* t; } hs[] = {{IC_STICK_V, "Select"}, {IC_B, "Back"}, {IC_A, confirm ? confirm : "Confirm"}};
-        float tw = 0;
-        for (auto& h : hs) tw += isz + 3 + textW(h.t, hsc) + 12;
-        float x = (x0 + x1) * 0.5f - tw * 0.5f;
-        for (auto& h : hs) {
-            x += icon(h.ic, x, hy, isz) + 3;
-            text(x, hy + (isz - gFont.lineH * hsc) * 0.5f, hsc, h.t, kWhite);
-            x += textW(h.t, hsc) + 12;
-        }
-    }
+    hintRow({{IC_STICK_V, "Select"}, {IC_B, "Back"}, {IC_A, confirm ? confirm : "Confirm"}}, (x0 + x1) * 0.5f, y1 - 22 - 20, sWin.back, sWin.ok);
     if (drawUi) emitImGui(*gRec);
     gLast = gRec;   /* screenshots */
     gRec = nullptr;
@@ -1598,6 +1871,26 @@ void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items
 extern "C++" void fe9_gamemenu_cards(int drawUi, const char* title, const std::vector<Fe9Card>& cards, int sel, const char* note,
                                      const char* help, const char* confirm, const std::string& big, fe9_picture_load load) {
     pickerWindow(drawUi, title, cards, sel, note, help, confirm, big, load);
+}
+/* right after the window was drawn: the pointer over an entry and the wheel move *sel, a click on an
+   entry or on a prompt chooses, the right button and a click beside the window go back, as in the
+   menu. 1 confirm, 2 back */
+int fe9_gamemenu_window_mouse(int n, int* sel) {
+    float mu, mv, cu, cv;
+    int moved, click, rclick, wheel, was = *sel;
+    fe9_mouse_take_menu(&mu, &mv, &moved, &click, &cu, &cv, &rclick, &wheel);
+    if (sWin.anim == 0) return 0;   /* what opened the window, a resting pointer */
+    auto rowAt = [&](float x, float y) { return sWin.rows.has(x, y) ? std::min(n - 1, sWin.first + (int)((y - sWin.rows.y0) / sWin.rowH)) : -1; };
+    const float cx = cu * sWin.picW, cy = cv * 448.f;
+    if (int r = moved ? rowAt(mu * sWin.picW, mv * 448.f) : -1; r >= 0) *sel = sWin.mouseSel = r;
+    if (wheel) *sel = sWin.mouseSel = std::clamp(*sel - wheel, 0, std::max(0, n - 1));
+    int r = click ? rowAt(cx, cy) : -1, got = 0;
+    if (r >= 0) *sel = sWin.mouseSel = r, got = 1;
+    else if (click && sWin.ok.has(cx, cy)) got = 1;
+    else if (rclick || (click && (sWin.back.has(cx, cy) || !sWin.box.has(cx, cy)))) got = 2;
+    if (click && traceMenu()) fprintf(stderr, "fe9-menu: window click at %.0f,%.0f entry %d: %d\n", cx, cy, r, got);
+    if (*sel != was && !got) sound("SFX_SYS_CURSOR_WINDOW_MOVE2");
+    return got;
 }
 extern "C++" void fe9_gamemenu_picture_changed(const std::string& key) { sCardPictures.erase(key); }
 /* at most w x h: every pixel is the mean of the pixels it covers */
@@ -1662,9 +1955,14 @@ void fe9_gamemenu_frame(int drawUi) {
     gWasOpen = open;
     if (!open || gClassic) {
         gLast = nullptr;
-        if (!open) titleHint(drawUi), drawNotice(drawUi);
+        if (!open) {
+            if (drawUi && !gArt.loaded) loadArt();   /* the mouse pointer is in it too */
+            keyArt();
+            titleHint(drawUi), fe9_hud_frame(drawUi), mapKeys(drawUi), battleBar(drawUi), drawNotice(drawUi);
+        }
         return;
     }
+    keyArt();
     if (!gArt.loaded || gArt.sig != texSignature()) loadArt();
     gRec = std::make_shared<Frame>();
     int page = gPage;
@@ -1692,3 +1990,55 @@ void fe9_gamemenu_frame(int drawUi) {
 }
 
 } // extern "C"
+
+/* ---- fe9/ui.h: the same for hud.cpp and unitmenu.cpp ---- */
+namespace fe9ui {
+void begin(int drawUi) { overlayBegin(drawUi); }
+void end(int drawUi) { overlayEnd(drawUi); }
+float width() { return gRec ? gRec->picW : kH * 4 / 3; }
+float side() { return gRec ? gRec->side : 0; }
+float lineH(float sc) { return gFont.lineH * sc; }
+float textW(const std::string& s, float sc) { return ::textW(toGame(s), sc); }
+void text(float x, float y, float sc, const std::string& s, uint32_t col) { ::text(x, y, sc, toGame(s), col); }
+void rect(float x0, float y0, float x1, float y1, uint32_t col) { cmdRect(x0, y0, x1, y1, col); }
+void line(float x0, float y0, float x1, float y1, float thick, uint32_t col) { cmdLine(x0, y0, x1, y1, col, thick); }
+void tri(float x0, float y0, float x1, float y1, float x2, float y2, uint32_t col) { cmdTri(x0, y0, x1, y1, x2, y2, col); }
+void bar(float x0, float y0, float x1, float y1, uint32_t col) { ::bar(x0, y0, x1, y1, col); }
+void sound(const char* name) { ::sound(name); }
+float key(const char* control, float x, float y, float h, uint32_t tint, bool draw) {
+    const std::string name = fe9_input_prompt(control);
+    return name.empty() ? 0 : cap(name, true, x, y, h, tint, draw, false);
+}
+void hand(float x, float y, float size) {
+    if (gArt.hand) img(gArt.hand, x - size, y - size * 0.45f, x, y + size * 0.55f, 0, 0, 40, 40);
+}
+/* fn_8008C1D8 style 1, any width: the corners keep their size, the straight gold line between them stretches */
+void window(float x0, float y0, float x1, float y1, float sc) {
+    if (!gArt.winTop || !gArt.winFill) {
+        cmdRect(x0, y0, x1, y1, IM_COL32(10, 12, 60, 200));
+        return;
+    }
+    const float h = 16 * sc, end = std::min(24 * sc, (x1 - x0) / 2);
+    img(gArt.winFill, x0 + 4 * sc, y0 + 8 * sc, x1 - 4 * sc, y1 - 8 * sc, 0, 0, 112, 8, IM_COL32(255, 255, 255, 0xD1));
+    img(gArt.winSide, x0 + sc, y0 + h, x0 + 9 * sc, y1 - h, 0, 0, 8, 8);
+    img(gArt.winSide, x1 - 9 * sc, y0 + h, x1 - sc, y1 - h, 8, 0, 0, 8);
+    auto edge = [&](const Tex& t, float y) {
+        img(t, x0, y, x0 + end, y + h, 0, 0, 24, 16);
+        img(t, x0 + end, y, x1 - end, y + h, 24, 0, 96, 16);
+        img(t, x1 - end, y, x1, y + h, 96, 0, 120, 16);
+    };
+    edge(gArt.winTop, y0);
+    edge(gArt.winBottom, y1 - h);
+}
+/* xinfo.tpl 31 (160 x 32): its ends 20 wide */
+void plate(float x0, float y0, float x1, float y1, uint32_t tint) {
+    if (!gArt.plate) {
+        cmdRect(x0, y0, x1, y1, IM_COL32(50, 22, 8, 230));
+        return;
+    }
+    const float e = std::min(20 * (y1 - y0) / 27, (x1 - x0) / 2);   /* rows 0..26 hold the picture */
+    img(gArt.plate, x0, y0, x0 + e, y1, 0, 0, 20, 27, tint);
+    img(gArt.plate, x0 + e, y0, x1 - e, y1, 20, 0, 140, 27, tint);
+    img(gArt.plate, x1 - e, y0, x1, y1, 140, 0, 160, 27, tint);
+}
+}  // namespace fe9ui

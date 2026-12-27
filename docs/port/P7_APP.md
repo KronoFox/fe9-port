@@ -93,26 +93,33 @@ GameCube layout: A, B, X, Y, Z, Start, d-pad as buttons; L/R analog (0..210 raw,
 analog (raw +-87 / +-74, clamped by the game's own `PADClamp` call, which is now the SDK's
 algorithm instead of a no-op).
 
-| GameCube | keyboard (since 2026-12-22) | controller (by letter) |
+| GameCube | keyboard and mouse (since 2026-12-26) | controller (by letter) |
 |---|---|---|
-| A | X, Space, Return, keypad Enter | south (Xbox A) |
-| B | Z, Backspace, Escape | east (Xbox B) |
-| X / Y | C / E | west / north |
-| Z | M | right shoulder button |
-| L / R | Q / 3 | left / right trigger (analog) |
-| Start | P | Start / Menu |
-| main stick | W A S D; off the map the arrow keys too | left stick |
-| map camera (port) | arrow keys | - |
+| A | left mouse button, Space, Return, keypad Enter | south (Xbox A) |
+| B | right mouse button, Escape, Backspace | east (Xbox B) |
+| X / Y | Tab, mouse back / C, middle click | west / north |
+| Z | M, mouse forward | right shoulder button |
+| L / R | Z / X; off the map also Q / E | left / right trigger (analog) |
+| Start | P, right mouse button held | Start / Menu |
+| map camera (port) | W A S D; off the map they are the control stick | - |
+| turn / tilt the map camera (port) | Q E / PageUp PageDown | right stick |
+| zoom (port) | mouse wheel, `=` and `-` | left trigger (the game's steps) |
+| main stick | - | left stick |
 | C-stick | I J K L | right stick |
-| d-pad | T F G H | d-pad |
+| d-pad | arrow keys | d-pad |
+| port | F turbo, R rewind, V danger zone, F5 / F9 checkpoints, H button hints, F1 mod menu, F11 fullscreen | right stick click, left stick click, left shoulder, -, -, Select, - |
 
-**Camera keys** (`cam_up` ... `cam_right`, the arrow keys): while the player moves the map cursor
+**Camera keys** (`cam_up` ... `cam_right`, W A S D): while the player moves the map cursor
 (free cursor, move target) they move the camera target in the screen's directions
 (`fe9_mouse_pan`, `fe9_mouse_cursor_after`) and the cursor stays. When the cursor changes its cell
 the game's camera takes over again; a button pressed while the cursor is out of the picture brings
 the view back to it. If the mouse placed the cursor last, the cursor follows the tile under the
 resting pointer. In menus, in target choice and everywhere else they are the control stick, and with
-`settings.ini input.arrows = cursor` (Controls page "Arrow keys (map)") on the map as well.
+`settings.ini input.arrows = cursor` (Controls page "Camera keys (map)") on the map as well.
+`input.camera_speed = slow | normal | fast` is for these keys and the edges of the window.
+
+**Two jobs**: `turn_left` / `turn_right` are the C-stick on the map and L / R elsewhere, the camera keys
+as above (`twoJobs` in `fe9_input_pad`; a held key keeps the job it started with).
 
 **Changing keys**: mod menu, page Controls: one row per control, Confirm opens "Change Control"
 (remove an input, add one by pressing it, default). An input belongs to one control: adding it takes
@@ -120,16 +127,30 @@ it from the other. The last key of A, B, the cursor directions and the mod menu 
 away; Escape, a click or 8 s without input cancel the waiting. Keys are shown as printed on the
 player's keyboard layout and stored by position (SDL scancode names).
 
-**Older files**: a file without `layout = 2` is from before the WASD layout. If its keys are the old
-defaults it gets the new ones (controller and mouse parts stay; the old file is kept as
-`input.ini.old`). If any key was changed, all keys stay and only Escape is added to B when free.
+**Older files**: a file without `layout = 3` is from before this layout. If its keys are the defaults
+of its time it gets the new ones (controller and mouse parts stay; the old file is kept as
+`input.ini.old`). If any key was changed, all keys stay; new controls get those of their default
+keys that are free, and Escape is added to B when free.
+
+**Button hints** (`input.hints = all | game | off`, Controls page, key `hints`): what the map and
+battles show about the buttons. While the mouse can click them they are the plaques of `hud.cpp` (above);
+the list described here is for a controller and for `input.buttons = off`. `game` leaves out the port's extras, `off` clears the picture (a fight
+then says "Paused" or its speed only while that is not normal). The menus' own lines stay. The map list (`gamemenu.cpp`
+`mapKeys`) follows the game's corner panel (`fe9_ctrlinfo_shown` from `fn_8018DE24`): with the
+Keyboard button set it takes that panel's place, with a controller's it stands above it. It shows what
+is bound now and only features that are on. Scripted runs: `FE9_MAP_KEYS=1`.
+
+**Prompts** name what the player uses: `fe9_input_prompt(control)` the key as printed on the keyboard or
+the mouse button (mouse buttons only while the mouse leads), `fe9_input_prompt_pad` the button of the
+controller. `gamemenu.cpp prompt()` draws either.
 
 Nintendo-layout controllers count by label (`pad_labels = label`, default): the button printed
 A is A wherever it sits (Switch Pro: the right face button). `pad_labels = position` turns that off.
 
 `input.ini` (`FE9_INPUT_CONFIG` overrides the path): one line per control (`a b x y z l r start
 dpad_up dpad_down dpad_left dpad_right stick_up stick_down stick_left stick_right c_up c_down
-c_left c_right fullscreen turbo menu rewind danger cam_up cam_down cam_left cam_right`), comma-separated alternatives: SDL key names (`X`, `Space`, `Left
+c_left c_right fullscreen turbo menu rewind danger cam_up cam_down cam_left cam_right checkpoint_save
+checkpoint_load turn_left turn_right tilt_up tilt_down zoom_in zoom_out hints`), comma-separated alternatives: SDL key names (`X`, `Space`, `Left
 Shift`, `F11`), controller positions (`south east west north back guide start leftstick rightstick
 leftshoulder rightshoulder dpup dpdown dpleft dpright misc1 paddle1-4 touchpad`), axes (`leftx+
 leftx- lefty+ lefty- rightx+ rightx- righty+ righty- lefttrigger righttrigger`); `deadzone = 0.25`.
@@ -151,6 +172,25 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   (`fn_8002300C`) is projected and hit-tested. While the mouse placed the cursor the camera stays
   where it was and slides only when the cursor nears the edge of the picture; the d-pad / stick
   hands it back to the game. A click off the map does nothing.
+* **Unit commands** (`unitmenu.cpp`, `input.unit_menu = beside | game`): a selected unit's commands stand
+  beside it at once, while the squares it can reach stay clickable. The entries of the unit menu's
+  definition (`lbl_80367414`) are asked themselves whether they are there. A click on one goes on like A on
+  the unit's own square; the game's menu that opens then (`fn_80024DE4`) chooses it unseen
+  (`fe9_menu_auto`) and without its sound (`fe9_menu_quiet`; the flag 8 still reaches `lbl_8036723A`, whose
+  readers take it for "back"). Move, the first command, is the port's own: it only puts the menu away, so
+  that no square is hidden (`fe9_unitmenu_shown` is 0); B brings the menu back, and B again lets the unit go.
+  It is there while the unit has a square to go to. A click on a square moves there and the game's menu opens beside the unit, three
+  quarters of its size. A click on an enemy in reach walks to it and opens Attack on it. A click on another
+  unit that can still act selects that one. A controller has the menu at the right, as on the console.
+* **Buttons on the screen** (`hud.cpp`, `input.buttons = on | off`): plaques from the game's window art for
+  what the map, a fight, a scene and the item windows take from other buttons. Each taps the pad's button
+  (`fe9_input_tap`) or calls what the key calls. Upper row: camera, conditions, checkpoints, turbo, mod menu
+  (not with `input.hints = game`); lower row: next unit, status, danger zone, rewind, map menu, End Turn.
+  In the item, weapon and target windows they are the words of the game's corner panel (`fe9_ctrlinfo_word`).
+  In a fight: speed, pause, skip. In a scene: skip. Their places go to `mouse.cpp` (`fe9_mouse_zones`), so a
+  click there is no click on the map. `input.hints = off` and the key H hide them.
+* **Buttons named in the game's texts** (`#P0NN`, the bottom line of the status screen and others): the
+  drawing function `fn_80007124` hands every text to `fe9_prompt_text`, which makes them clickable.
 * **Target choice** (Attack, staves, Trade, Steal, ...: `fn_8002F0D0` with the candidate list
   `lbl_802EF4E0`): only candidate tiles take the cursor; a click on another tile is dropped.
 * **E_Menu menus** (unit commands, item lists and their action menus, the map menu, any other
@@ -190,8 +230,21 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   the help is open, hover / click move it to the entry under the mouse; right click (B) or middle
   click (Y) close it. (The help table was read as big-endian floats on the host: the help box and
   its gauntlet sat in the top left corner; `tools/port/data_layouts.txt` now swaps it.)
+* **Help window** (`stathelp.cpp`, E_Help): `ui.help_size = 50..100` (70) is its size in percent, and it
+  has as many lines as its text. The status screen's help is written for the unit shown, with the numbers
+  the game calculates itself: what a stat adds, the attack speed from which the unit strikes twice or is
+  struck twice, how attack, hit, avoid, critical and dodge come about. Formulas: `fn_801A8F80`,
+  `fn_801A8F14`, `fn_801A4BE0`. Items, skills and classes keep the game's texts.
 * **Mod menu (F1, game-styled)**: see MOD_MENU.md "Mouse".
-* **Wheel**: one d-pad step up / down per notch in menus and lists (not on the map cursor);
+* **Camera on the map**: the wheel zooms by 2 per notch between 10 and 36 (the game's own steps are 14,
+  22 and 30), and the ground under the pointer stays under it. The middle button held and moved takes the ground along
+  (`gAnchor`); a short middle click is still Y. At the edge of the window the view scrolls
+  (`input.mouse_edge = on|off`): while the mouse was used last, the window has the focus and no menu
+  is open; in fullscreen the pointer stays on that screen meanwhile.
+* **Pointer** (`cursor.cpp`): the gauntlet of the menus (`window/route.tpl` image 19), mirrored, turned
+  and redrawn at the window's size, as a system cursor. `input.cursor = glove|arrow`. It hides while
+  keys or a controller are used. `FE9_CURSOR_DUMP=FILE.png` saves it.
+* **Wheel**: one d-pad step up / down per notch in menus and lists;
   number entries that count with up / down (Award Exp amount, shop counts) count with the wheel.
   A click near the left / right edge of the picture on a screen where nothing takes the mouse
   presses left / right (pages of the status screen).
@@ -204,30 +257,41 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   middle = Y (map: status screen of the unit under the cursor; status screen: help), back side
   button = X (map: next unit), forward side button = Z (map menu; a click on an empty tile opens
   it too), right button held 0.6 s = Start (skip scenes and movies, prep: Begin now?, map:
-  Start's menu). Talk and scenes advance by left clicks (A). L / R have no mouse default (the
-  keyboard's Q / 3); `input.ini` can bind any of them: `Mouse Left`, `Mouse Middle`, `Mouse
-  Right`, `Mouse Back`, `Mouse Forward`, `Mouse Hold Right`. An input.ini that does not name a
+  Start's menu). Talk and scenes advance by left clicks (A). L / R have no mouse default;
+  `input.ini` can bind any of them: `Mouse Left`, `Mouse Middle`, `Mouse Right`, `Mouse Back`,
+  `Mouse Forward`, `Mouse Hold Right`, `Mouse Wheel Up`, `Mouse Wheel Down`. An input.ini that does not name a
   mouse button gets its default above (old files keep working and gain the new buttons).
 * Settings: `settings.ini` `input.mouse = on|off` (off: no pointing at all; the mouse buttons
   are then only what `input.ini` binds them to),
   `input.mouse_hover = on|off` (off: only clicks move cursors); both on the Controls page of the
   mod menu (F1). While the mod menu is open the mouse belongs to it.
-* `FE9_TRACE_MOUSE=1`: picks, menu hits, target sets, the gauntlet chase.
+* **The port's own windows** (Checkpoints, Rewind, Restart Chapter): each calls
+  `fe9_gamemenu_window_mouse` (`gamemenu.cpp`) right after it is drawn, with its number of entries and its
+  selection. Hover and wheel select, a click on an entry or on the confirm prompt confirms; right click, the
+  Back prompt and a click beside the window go back. The mouse is theirs while `fe9_mods_window_open()`. A new
+  window of this kind needs both.
+* `FE9_TRACE_MENU=1`: clicks in the port's windows with the entry they hit.
+* `FE9_TRACE_MOUSE=1`: picks, menu hits, target sets, the gauntlet chase, buttons clicked, unit commands.
+* `FE9_HUD=1`: the commands beside the unit and the buttons in scripted runs too (without it those runs
+  look as they did).
 
 | mouse | game |
 |---|---|
 | move | map cursor to the tile; menus / lists / grids: cursor to the entry (hover) |
+| left click on a unit | its commands beside it; then a command, a square, an enemy or another unit |
 | left click | there, then A; on no entry of a pointing screen: nothing; picture edge on pagers: left / right |
 | right click | B |
 | hold right 0.6 s | Start |
 | middle click | Y |
+| hold the middle button and move | pulls the map along |
+| edge of the window | scrolls the map |
 | back / forward side button | X / Z |
-| wheel | up / down (lists, unit switch on the status screen, counts) |
+| wheel | map: zoom; elsewhere up / down (lists, unit switch on the status screen, counts) |
 
 Test commands (`FE9_PAD_CTL`, positions in pixels of a 640x480 picture): `mouse X Y`,
 `mousetile X Y | NAME` (onto a map cell / living unit, where the map camera shows it; NAME as
 `FID_IKE`), `click [X Y]`, `clicktile X Y | NAME`, `rclick`, `mbutton N [HOLD]` (2 middle, 3
-right, 4 back, 5 forward; `mbutton 3 60` = hold right), `wheel N`. `FE9_MOUSE_SDL=1` (window
+right, 4 back, 5 forward; `mbutton 3 60` = hold right), `wheel N`, `drag X0 Y0 X1 Y1 [STEPS] [BUTTON]` (middle button). `FE9_MOUSE_SDL=1` (window
 runs) sends them as SDL events through the window (`fe9_input_push_mouse`): the whole path
 aurora_update -> `fe9_input_event` -> letterbox -> mouse.cpp.
 

@@ -68,6 +68,10 @@ if(FE9_LINUX OR FE9_WIN)
   if(FE9_WIN)
     # -fms-compatibility on a MinGW target: __GNUC__ is needed by the MinGW headers (RD port)
     list(APPEND FE9_GAME_FLAGS -fgnuc-version=4.2.1)
+    # code mods replace game functions (dol-extra/codemod.cpp): 12 free bytes in front of every
+    # entry and a 2-byte nop at it; no function is copied into its callers unless the source says
+    # inline, so that a hook catches every call
+    list(APPEND FE9_GAME_FLAGS -fpatchable-function-entry=14,12 -finline-hint-functions)
   else()
     list(APPEND FE9_GAME_FLAGS -fms-compatibility-version=19)
   endif()
@@ -180,7 +184,7 @@ endif()
 # GX layer (dol-extra/gx_aurora.cpp); fe9_gx_test is a standalone check without the game:
 #   cmake -S port -B build/port-aurora -G Ninja -DFE9_AURORA_DIR=... && ninja -C build/port-aurora fe9_gx_test
 set(FE9_AURORA_DIR "" CACHE PATH "Aurora checkout (GX/VI on WebGPU/Metal); empty: inert GX stubs")
-set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/side_pattern.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/hdpack.cpp dol-extra/setup.cpp dol-extra/gamemenu.cpp
+set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/side_pattern.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/hdpack.cpp dol-extra/setup.cpp dol-extra/gamemenu.cpp dol-extra/hud.cpp dol-extra/unitmenu.cpp dol-extra/stathelp.cpp dol-extra/cursor.cpp dol-extra/keyicons.cpp dol-extra/padlayout.cpp
     dol-extra/savetransfer.cpp dol-extra/checkpointmenu.cpp dol-extra/update.cpp)
 if(FE9_AURORA_DIR)
   include(aurora/aurora.cmake)
@@ -227,7 +231,7 @@ if(FE9_HOST)
 
   # host runtime (port/dol-extra). Files of other work streams (snd_*, aram*, ...) are added
   # by name when they are ready.
-  set(FE9_DOL_EXTRA dol-extra/os_min.cpp dol-extra/host_main.cpp dol-extra/os_dol.cpp
+  set(FE9_DOL_EXTRA dol-extra/os_min.cpp dol-extra/host_main.cpp dol-extra/os_dol.cpp dol-extra/datamod.cpp dol-extra/codemod.cpp dol-extra/extras.cpp dol-extra/encounter.cpp
       dol-extra/disc_image.cpp dol-extra/dvd_dol.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp dol-extra/gx_min.cpp dol-extra/pad_dol.cpp
       dol-extra/formats.cpp dol-extra/app_mac.cpp dol-extra/dol_data.cpp dol-extra/msl_host.cpp dol-extra/thp_host.cpp
       dol-extra/ai_data.cpp dol-extra/heapmon.cpp dol-extra/gameplay.cpp dol-extra/rewind.cpp dol-extra/restart.cpp dol-extra/checkpoints.cpp
@@ -305,7 +309,7 @@ if(FE9_HOST)
     set(FE9_COVERAGE ${FE9_ROOT}/build/c_coverage.json)
   endif()
   add_custom_command(
-    OUTPUT ${HGEN}/objects.txt ${HGEN}/exports.ver ${HGEN}/host_data.c ${HGEN}/host_stubs.c ${HGEN}/link_report.txt
+    OUTPUT ${HGEN}/objects.txt ${HGEN}/exports.ver ${HGEN}/exports.def ${HGEN}/fe9_data.s ${HGEN}/host_data.c ${HGEN}/host_stubs.c ${HGEN}/link_report.txt
     COMMAND ${FE9_LINK_ENV} ${Python3_EXECUTABLE} -I ${FE9_ROOT}/tools/port/host_link.py
             --objects-list ${HGEN}/game_objects.txt --out-dir ${HGEN}
             --host $<TARGET_OBJECTS:fe9_host_rt> ${FE9_GFX_OBJECTS} ${FE9_EXTERN_LIBS}
@@ -339,9 +343,16 @@ if(FE9_HOST)
     target_sources(fe9_host PRIVATE dol-extra/fe9.rc)
     set_source_files_properties(dol-extra/fe9.rc PROPERTIES
                                 OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/dol-extra/fe9.manifest)
-    # a response file (host_link.py), the fixed image base; no export list on PE (the
-    # executable exports nothing, so DLLs never bind to the game's C library names)
-    target_link_options(fe9_host PRIVATE "@${HGEN}/objects.txt" ${FE9_LINUX_LINK_OPTS})
+    # the program's icon: icon.ico in the checkout's root, if there is one (not in the repository)
+    get_filename_component(FE9_ICON ${CMAKE_CURRENT_SOURCE_DIR}/../icon.ico ABSOLUTE)
+    if(EXISTS ${FE9_ICON})
+      file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/icon.rc CONTENT "1 ICON \"${FE9_ICON}\"\n")
+      target_sources(fe9_host PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/icon.rc)
+      set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/icon.rc PROPERTIES OBJECT_DEPENDS ${FE9_ICON})
+    endif()
+    # a response file (host_link.py), the fixed image base; exports.def: the game's functions for
+    # code mods (without the game's C library names), which link to libfe9_host.dll.a
+    target_link_options(fe9_host PRIVATE "@${HGEN}/objects.txt" "${HGEN}/exports.def" ${FE9_LINUX_LINK_OPTS})
     target_link_libraries(fe9_host PRIVATE Zydis SDL3::SDL3 dbghelp winmm ole32 shell32 comdlg32 user32 synchronization)
   elseif(FE9_LINUX)
     # a response file with quoted paths (the checkout path has a space); string literals are
@@ -356,5 +367,5 @@ if(FE9_HOST)
   # place (fn_8005D330 on "Mess/videomode.m"); __TEXT is never writable on macOS
   target_link_options(fe9_host PRIVATE -Wl,-rename_section,__TEXT,__cstring,__DATA,__cstring)
   endif()
-  set_target_properties(fe9_host PROPERTIES LINK_DEPENDS ${HGEN}/objects.txt)
+  set_target_properties(fe9_host PROPERTIES LINK_DEPENDS "${HGEN}/objects.txt;${HGEN}/exports.def")
 endif()

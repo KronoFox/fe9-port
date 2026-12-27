@@ -28,7 +28,8 @@ int fe9_wide(void);   /* gx_aurora.cpp: graphics.aspect = 16:9 is on (this frame
 /* mods.cpp: overlay menu (F1) */
 int fe9_mods_menu_open(void);
 int fe9_mods_settings_open(void);   /* the menu without the mod builder window */
-int fe9_mods_gamemenu_mouse(void);   /* the game-styled mod menu takes the mouse (mouse.cpp) */
+int fe9_mods_gamemenu_mouse(void);   /* the game-styled mod menu or a window like it takes the mouse (mouse.cpp) */
+int fe9_mods_window_open(void);      /* the rewind, restart or checkpoint list */
 void fe9_mods_menu_toggle(void);
 void fe9_mods_flip_textures(void);
 void fe9_mods_gfx_config(void* auroraConfig);      /* gx_aurora.cpp, before aurora_initialize */
@@ -40,6 +41,8 @@ float fe9_os_turbo(void);
 void fe9_mods_install(void);                /* dvd_dol.cpp: mods built by the last run move in (once, at start) */
 
 /* input.cpp */
+void fe9_input_tap(int bits);               /* hud.cpp: press these buttons of the pad shortly */
+void fe9_input_camera(float turn, float zoom);   /* ... the map's camera, -1..1, until told otherwise */
 int fe9_input_turbo(void);                  /* 1 while turbo is on */
 void fe9_input_turbo_key(void);             /* test aid (FE9_PAD_CTL "turbo"): switch it */
 void fe9_input_set_movie(int on);           /* game thread: a movie runs, turbo waits */
@@ -101,6 +104,7 @@ __attribute__((weak)) void fe9_mods_restart_list(int gameOver);   /* mods.cpp (A
 __attribute__((weak)) int fe9_mods_restart_list_open(void);
 #endif
 void fe9_mods_danger_key(void);             /* mods.cpp: danger-zone key pressed (input thread) */
+void fe9_mods_hints_key(void);              /* mods.cpp: show / hide the button hints (input thread) */
 void fe9_mods_rewind_key(void);             /* mods.cpp: rewind action pressed (input thread) */
 
 /* gameplay.cpp (game hooks; each returns the original behaviour when its switch is off) */

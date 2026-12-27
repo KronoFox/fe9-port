@@ -416,6 +416,12 @@ s32 fn_80166D8C(void *);
 #pragma optimization_level 4
 #pragma global_optimizer off
 #pragma opt_strength_reduction off
+#if TARGET_PC /* stathelp.cpp: the window is laid out in its own space and drawn at this scale */
+extern "C" float fe9_help_scale(void);
+#define HELP_SPACE(edge) ((edge) / fe9_help_scale())
+#else
+#define HELP_SPACE(edge) (edge)
+#endif
 void fn_80166DD0(void *arg0, void **arg1, f32 farg0, f32 farg1) {
     u8 *fn_8000E0E4(void *);
     void *fn_8001ED1C(void *);
@@ -461,6 +467,10 @@ void fn_80166DD0(void *arg0, void **arg1, f32 farg0, f32 farg1) {
         *(f32 *)((u8 *)arg0 + 0xec) = farg0;
         *(f32 *)((u8 *)arg0 + 0xf0) = farg1;
         *(void **)((u8 *)arg0 + 0xc8) = arg1;
+#if TARGET_PC
+        farg0 /= fe9_help_scale();
+        farg1 /= fe9_help_scale();
+#endif
         var_r29 = fn_8000E0E4(fn_8001ED1C(*arg1));
         var_r28 = 0;
         ((u8 *)arg0)[4] = var_r28;
@@ -564,10 +574,10 @@ after_type:
         if (var_f2 < lbl_8036A964) {
             var_f2 = lbl_8036A95C;
         }
-        if ((var_f2 + var_f6) > (592.0f)) {
-            var_f2 = (592.0f) - var_f6;
+        if ((var_f2 + var_f6) > HELP_SPACE(592.0f)) {
+            var_f2 = HELP_SPACE(592.0f) - var_f6;
         }
-        if ((var_f5 + var_f7) > lbl_8036A96C) {
+        if ((var_f5 + var_f7) > HELP_SPACE(lbl_8036A96C)) {
             var_f5 = (var_f5 - lbl_8036A940) - var_f7;
         }
         *(f32 *)((u8 *)arg0 + 0xfc) = *(f32 *)((u8 *)arg0 + 0xf4);
@@ -585,6 +595,9 @@ after_type:
 #pragma global_optimizer reset
 #pragma use_lmw_stmw reset
 
+#if TARGET_PC /* stathelp.cpp */
+extern "C" int fe9_help_lines(const void *id, s32 *width);
+#endif
 #pragma use_lmw_stmw on
 #pragma push
 #pragma global_optimizer off
@@ -602,6 +615,10 @@ static inline void MeasureTextLines_80167190(void *r31, void *arg1)
   u8 *var_r4;
   u8 temp_r3;
   s32 temp_r3_2;
+#if TARGET_PC /* stathelp.cpp: any number of lines, the status screen's in numbers */
+  *((s32 *) (((u8 *) r31) + 0xd0)) = fe9_help_lines(arg1, (s32 *) (((u8 *) r31) + 0xd4));
+  return;
+#endif
   var_r30 = fn_8000E0E4(arg1);
   var_r29 = 0;
   var_r26 = ((u8 *) r31) + (var_r29 << 6);
@@ -673,6 +690,10 @@ void fn_80167190(void *arg0, void *arg1, f32 farg0, f32 farg1)
     *((f32 *) (((u8 *) r31) + 0xec)) = farg0;
     *((f32 *) (((u8 *) r31) + 0xf0)) = farg1;
     *((s32 *) (((u8 *) r31) + 0xc8)) = 0;
+#if TARGET_PC
+    farg0 /= fe9_help_scale();
+    farg1 /= fe9_help_scale();
+#endif
     if (arg1 != 0)
     {
       MeasureTextLines_80167190(r31, arg1);
@@ -697,11 +718,11 @@ void fn_80167190(void *arg0, void *arg1, f32 farg0, f32 farg1)
     {
       var_f2 = lbl_8036A95C;
     }
-    if ((var_f2 + var_f6) > (592.0f))
+    if ((var_f2 + var_f6) > HELP_SPACE(592.0f))
     {
-      var_f2 = (592.0f) - var_f6;
+      var_f2 = HELP_SPACE(592.0f) - var_f6;
     }
-    if ((var_f5 + var_f7) > lbl_8036A96C)
+    if ((var_f5 + var_f7) > HELP_SPACE(lbl_8036A96C))
     {
       var_f5 = (var_f5 - lbl_8036A940) - var_f7;
     }

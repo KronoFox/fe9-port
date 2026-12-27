@@ -1205,8 +1205,15 @@ end:
 }
 #pragma opt_strength_reduction on
 #pragma global_optimizer on
+#if TARGET_PC
+u32 fe9_clear_flags(u32);   /* extras.cpp: the option "Unlock everything" */
+#endif
 s32 fn_801E33F4(void *arg0) {
+#if TARGET_PC
+    return fe9_clear_flags(M2C_FIELD(arg0, u16 *, 0x10)) & 1;
+#else
     return M2C_FIELD(arg0, u16 *, 0x10) & 1;
+#endif
 }
 
 #pragma opt_unroll 1

@@ -55,7 +55,7 @@ map menu opens) and the keys mapped back to files with `tools/mods/texkeys.py`.
 | selected row | images 67 (40x24 I4 bar end, mirrored) and 68 (8x24 middle), tinted like the map menu's bar | `tex1_40x24_2a6ac432fa1119ae_0`, `tex1_8x24_18ebb9d14c7d66e2_0` |
 | pointer | `window/route.tpl` image 19, the gauntlet (40x40), bobbing | `tex1_40x40_6f5019ff74d08490_14` |
 | text | `Fonts/system.cms` (the map menu's font, line 21): with the sharp-font mod on its file and enlarged sheets. ASCII only (UTF-8 punctuation mapped) | font sheets |
-| button hints | `window/icon.tpl` image 0, row 1 (24-px cells: A 7, B 8, stick with up/down arrows 21, with left/right arrows 22). CI8, the key includes the palette hash, so the button-icons mod's glyphs show | `tex1_768x216_2c83cf274a7665cf_7d2db2e06e5d7d35_9` |
+| button hints | `window/icon.tpl` image 0, row 1 (24-px cells: A 7, B 8, stick with up/down arrows 21, with left/right arrows 22). CI8, the key includes the palette hash, so the button-icons mod's glyphs show; with its Keyboard set the sheet with the player's keys (`fe9_keyicons_sheet`) | `tex1_768x216_2c83cf274a7665cf_7d2db2e06e5d7d35_9` |
 | sounds | `fn_801475FC(name, 100)`: SFX_SYS_WINDOW_OPEN1 / _CLOSE1, _CURSOR_WINDOW_MOVE1, _SELECT1, _CANCEL1, _MISS1 (names copied into game memory) | |
 
 Changing a texture switch or a mod reloads the art at once (signature of the `textures.*` and
@@ -76,7 +76,7 @@ Main page "Mod Settings": Graphics, Textures (categories, sharp font, button
 icons), Mods (Battle Model Settings and Regenerate Battle Models indented below their switch, or the switch greyed out with Generate Battle Models below it; Danger zone and its colour; Set Mod Folder (HD texture pack folder); Build HD Sharp Font and HD Button Icons while missing; Show Mod Folder),
 Speed (turbo, scene speeds, instant text, auto-advance), Rewind and Checkpoints (with "Rewind Now" during the
 player phase; MODS.md "Checkpoints"), Restart Chapter (MODS.md "Restart chapter"), Game Rules, Controls (every control with its keys, changed on the page "Change Control", P7_APP.md; "Reload input.ini";
-Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Updates (UPDATE.md; its release notes are Info rows with `scroll`, which can be selected so that they scroll), Advanced View. Each page is a list of rows (Section, Toggle, Choice,
+Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Updates (UPDATE.md; its release notes are Info rows with `scroll`, which can be selected so that they scroll), Advanced View, Quit Game (asks once more; then as the window's close button). Each page is a list of rows (Section, Toggle, Choice,
 Action, Info) built every frame by the file that owns the setting, so values are always current
 and every change is saved to settings.ini at once (as in the ImGui window).
 

@@ -244,6 +244,7 @@ void fe9_checkpoint_overlay(int ui) {
     if (view != LIST)
         for (const std::string& l : labels) cards.push_back({l, "", ""});
     fe9_gamemenu_cards(ui, title.c_str(), cards, sel, note.c_str(), help.c_str(), confirm.c_str(), big, fe9_checkpoint_picture);
+    if (int m = fe9_gamemenu_window_mouse(n, &sel)) (m == 1 ? ok : cancel) = true;
 
     auto to = [&](int v, int s) { view = v, sel = s; };
     if (step && sel + step >= 0 && sel + step < n) {

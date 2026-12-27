@@ -171,7 +171,7 @@ if (( RELEASE )); then
   cp "$ROOT"/tools/mods/{build_all,gcdisc,font_build,font_trace,pack_replace,texkeys,decode_tpls,app_update}.py "$MB/tools/mods/"
   cp "$ROOT/tools/mods/mod_versions.tsv" "$MB/tools/mods/"
   cp "$ROOT"/tools/mods/battle_models/*.py "$MB/tools/mods/battle_models/"
-  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,mapping.tsv,styles.tsv,LICENSE.txt} "$MB/tools/mods/button_icons/"
+  cp "$ROOT"/tools/mods/button_icons/{build_button_icons.py,draw_glyphs.py,draw_keys.py,mapping.tsv,styles.tsv,layouts.tsv,LICENSE.txt} "$MB/tools/mods/button_icons/"
   cp "$ROOT"/tools/mods/button_icons/glyphs/*.svg "$MB/tools/mods/button_icons/glyphs/"
   cp "$ROOT"/tools/formats/*.py "$ROOT/tools/formats/lz10_fast.c" "$MB/tools/formats/"
   # prebuilt helpers (the player needs no compiler)

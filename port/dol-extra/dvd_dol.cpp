@@ -17,6 +17,9 @@
  * CISO, GCZ, RVZ, WIA; disc_image.cpp, P7 app): then
  * boot.bin, the FST (boot.bin 0x424 offset, 0x428 size) and every file are read from the image
  * at their disc offsets, nothing is extracted.
+ *
+ * On top of the disc: files and patched data of the mods (applyMods, docs/port/MODDING.md), and
+ * what only the Japanese disc has (openJapan).
  */
 #include <ctype.h>
 #include <stdint.h>
@@ -33,6 +36,8 @@
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -47,6 +52,7 @@
 #include <iconv.h>
 #endif
 
+#include "fe9/datamod.h"
 #include "fe9/discimage.h"
 #include "fe9/host.h"
 #include "fe9/replacefile.h"
@@ -55,22 +61,32 @@ extern "C" const char* fe9_user_dir(void);           /* app_mac.cpp */
 extern "C" const char* fe9_setting(const char* key);  /* app_mac.cpp */
 
 namespace {
+typedef std::vector<uint8_t> Bytes;
+/* where the bytes of a file come from */
+struct Source {
+    enum { Disc, File, Memory, Japan } kind = Disc;   /* Disc, Japan: at `offset` of the image (Disc also a folder) */
+    uint32_t offset = 0;
+    std::string file;               /* File: host path */
+    std::shared_ptr<Bytes> bytes;   /* Memory */
+};
 struct Entry {
     bool dir;
     uint32_t parent;   /* dir: parent entry */
     uint32_t next;     /* dir: first entry after the directory */
     uint32_t offset;   /* file: disc offset */
     uint32_t length;   /* file: bytes */
+    uint32_t onDisc;   /* file: bytes without the mods; 0: not a file of the disc */
     std::string name;  /* FST name (Shift-JIS) */
     std::string path;  /* host path (UTF-8) relative to the files root */
     uint32_t wname;    /* window copy of the name (DVDReadDir), 0 until needed */
-    std::string overlay;   /* mod file served instead of the disc file (applyOverlays) */
+    Source src;
 };
 std::vector<Entry> gFst;
 std::string gRoot = "orig/GFEE01/files";
 uint32_t gCurDir;
 bool gInit;
 DiscImage& gIso = *new DiscImage;   /* open if the root is a disc image (never freed: reads at exit) */
+DiscImage& gJapanIso = *new DiscImage;
 std::mutex gDvdMu;
 unsigned gReads;
 bool trace() { static bool t = getenv("FE9_TRACE_DVD") != nullptr; return t; }
@@ -123,20 +139,16 @@ std::string lower(const std::string& p) {
     return l;
 }
 
-/* Disc file overlay (docs/port/MODS.md): <user dir>/mods/<mod>/files/<disc path> replaces the
-   disc file for every mod that is on (settings.ini mods.<mod>; FE9_MODS=off: none; FE9_MODS_DIR
-   overrides the mods folder). The FST entry number stays, the length is the new file's; mods are
-   applied in name order, so a later mod wins. Applied when the FST is loaded (restart needed). */
-void applyOverlays();
 }  // namespace
 
 /* The mod builder puts finished mods into <user dir>/mods/.new/<mod>, never in place of a folder this
    run may be using: the file list and the lengths above are read once, so a file replaced under a
    running game was cut off or missing (crash at the next load). They move in here, once, before
-   anything reads the mods (mods.cpp fe9_mods_init, after the setup pages; applyOverlays). */
+   anything reads the mods (mods.cpp fe9_mods_init, after the setup pages; applyMods). */
 extern "C" void fe9_mods_install(void) {
     static bool done = false;
-    if (done) return;
+    const char* e = getenv("FE9_MODS");
+    if (done || (e && (!strcmp(e, "off") || !strcmp(e, "0")))) return;
     done = true;
     namespace fs = std::filesystem;
     const fs::path root = fs::path(fe9_user_dir()) / "mods", from = root / ".new";
@@ -165,135 +177,67 @@ extern "C" void fe9_mods_install(void) {
 }
 
 namespace {
-void applyOverlays() {
-    const char* e = getenv("FE9_MODS");
-    if (e && (!strcmp(e, "off") || !strcmp(e, "0"))) return;
-    fe9_mods_install();
-    std::string root = getenv("FE9_MODS_DIR") ? getenv("FE9_MODS_DIR") : std::string(fe9_user_dir()) + "/mods";
-    DIR* d = opendir(root.c_str());
-    if (!d) return;
-    std::vector<std::string> mods;
-    while (dirent* de = readdir(d))
-        if (de->d_name[0] != '.') mods.push_back(de->d_name);
-    closedir(d);
-    std::sort(mods.begin(), mods.end());
-    unsigned n = 0;
-    for (auto& m : mods) {
-        std::string key = "mods." + m;
-        const char* on = fe9_setting(key.c_str());
-        if (on && !strcmp(on, "off")) continue;
-        std::string files = root + "/" + m + "/files/";
-        struct stat st;
-        if (stat(files.c_str(), &st) != 0) continue;
-        for (auto& x : gFst) {
-            if (x.dir || x.path.empty()) continue;
-            std::string p = files + x.path;
-            if (stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
-                x.overlay = p;
-                x.length = (uint32_t)st.st_size;
-                n++;
-                fprintf(stderr, "fe9: DVD: mod %s replaces %s (%u bytes)\n", m.c_str(), x.path.c_str(), x.length);
-            }
-        }
+/* len bytes at off, which lie inside the file */
+bool readAt(const Entry& x, void* dst, size_t len, uint32_t off) {
+    if (x.src.kind == Source::Memory) {
+        memcpy(dst, x.src.bytes->data() + off, len);
+        return true;
     }
-    if (n) fprintf(stderr, "fe9: DVD: %u disc file(s) replaced by mods\n", n);
-    /* files that exist only in a mod (e.g. the battle-models mod's ymu/bm_<model>/ folders):
-       extra entries after the FST, found by path (lookup's fallback), not listed by DVDReadDir */
-    std::unordered_map<std::string, uint32_t> have;
-    for (uint32_t i = 0; i < gFst.size(); i++)
-        if (!gFst[i].dir) have[lower(gFst[i].path)] = i;
-    unsigned v = 0;
-    for (auto& m : mods) {
-        std::string key = "mods." + m;
-        const char* on = fe9_setting(key.c_str());
-        if (on && !strcmp(on, "off")) continue;
-        std::string files = root + "/" + m + "/files";
-        std::vector<std::string> stack{""};
-        while (!stack.empty()) {
-            std::string rel = stack.back();
-            stack.pop_back();
-            DIR* dd = opendir((files + (rel.empty() ? "" : "/" + rel)).c_str());
-            if (!dd) continue;
-            while (dirent* de = readdir(dd)) {
-                if (de->d_name[0] == '.') continue;
-                std::string r = rel.empty() ? de->d_name : rel + "/" + de->d_name;
-                struct stat st;
-                std::string full = files + "/" + r;
-                if (stat(full.c_str(), &st) != 0) continue;
-                if (S_ISDIR(st.st_mode)) {
-                    stack.push_back(r);
-                    continue;
-                }
-                std::string l = lower(r);
-                if (have.count(l) || gVirtual.count(l)) continue;
-                Entry x{};
-                x.dir = false;
-                x.offset = 0;
-                x.length = (uint32_t)st.st_size;
-                x.name = de->d_name;
-                x.path = r;
-                x.wname = 0;
-                x.overlay = full;
-                gVirtual[l] = (uint32_t)gFst.size();
-                gFst.push_back(x);
-                v++;
-            }
-            closedir(dd);
-        }
+    if (x.src.kind == Source::Japan) return gJapanIso.read(dst, len, (uint64_t)x.src.offset + off);
+    if (x.src.kind == Source::Disc && gIso.isOpen()) return gIso.read(dst, len, (uint64_t)x.src.offset + off);
+    const std::string path = x.src.kind == Source::File ? x.src.file : gRoot + "/" + x.path;
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) {
+        fprintf(stderr, "fe9: DVD: cannot open %s\n", path.c_str());
+        return false;
     }
-    if (v) fprintf(stderr, "fe9: DVD: %u file(s) added by mods\n", v);
+    const bool ok = fseek(f, (long)off, SEEK_SET) == 0 && fread(dst, 1, len, f) == len;
+    fclose(f);
+    return ok;
+}
+bool readAll(const Entry& x, Bytes& out) {
+    out.assign(x.length, 0);
+    return !x.length || readAt(x, out.data(), x.length, 0);
 }
 
-void loadFst() {
-    if (gInit) return;
-    gInit = true;
-    std::vector<uint8_t> d;
-    uint8_t boot[0x440];
-    bool haveBoot = false;
-    std::string from;
+bool openDisc(const std::string& root, DiscImage& iso, uint8_t* boot, Bytes& fst, std::string* from) {
     struct stat st;
-    if (stat(gRoot.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
-        if (gIso.open(gRoot) != DiscImage::Ok || !gIso.read(boot, sizeof boot, 0)) {
-            fprintf(stderr, "fe9: DVD: cannot read the disc image %s\n", gRoot.c_str());
-            exit(2);
-        }
-        haveBoot = true;
-        uint32_t fo = be32(boot + 0x424), fs = be32(boot + 0x428);
-        d.resize(fs);
-        if (!fs || fs > (64u << 20) || !gIso.read(d.data(), fs, fo)) {
-            fprintf(stderr, "fe9: DVD: no FST in the disc image %s\n", gRoot.c_str());
-            exit(2);
-        }
-        from = gRoot;
-    } else {
-        std::string sys = gRoot + "/../sys/";
-        FILE* f = fopen((sys + "fst.bin").c_str(), "rb");
-        if (!f) {
-            fprintf(stderr, "fe9: DVD: cannot open %sfst.bin\n", sys.c_str());
-            exit(2);
-        }
-        uint8_t buf[65536];
-        size_t n;
-        while ((n = fread(buf, 1, sizeof buf, f)) > 0) d.insert(d.end(), buf, buf + n);
-        fclose(f);
-        if ((f = fopen((sys + "boot.bin").c_str(), "rb"))) {
-            haveBoot = fread(boot, 1, 0x20, f) == 0x20;
-            if (!haveBoot) fprintf(stderr, "fe9: DVD: short boot.bin\n");
-            fclose(f);
-        }
-        from = sys + "fst.bin";
+    if (stat(root.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
+        *from = root;
+        if (iso.open(root) != DiscImage::Ok || !iso.read(boot, 0x440, 0)) return false;
+        const uint32_t at = be32(boot + 0x424), size = be32(boot + 0x428);
+        if (!size || size > (64u << 20)) return false;
+        fst.resize(size);
+        return iso.read(fst.data(), size, at);
     }
-    uint32_t count = be32(&d[8]);
-    const char* strs = (const char*)&d[count * 12];
-    gFst.resize(count);
+    const std::string sys = root + "/../sys/";
+    *from = sys + "fst.bin";
+    auto slurp = [](const std::string& p, Bytes& out) {
+        FILE* f = fopen(p.c_str(), "rb");
+        if (!f) return false;
+        uint8_t b[65536];
+        for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) out.insert(out.end(), b, b + n);
+        fclose(f);
+        return true;
+    };
+    Bytes b;
+    if (!slurp(sys + "boot.bin", b) || b.size() < 0x20) return false;
+    memcpy(boot, b.data(), std::min<size_t>(b.size(), 0x440));
+    return slurp(*from, fst) && fst.size() > 12;
+}
+void parseFst(const Bytes& d, std::vector<Entry>& fst) {
+    const uint32_t count = std::min<uint32_t>(be32(&d[8]), (uint32_t)(d.size() / 12));
+    const Bytes names(d.begin() + (long)count * 12, d.end());
+    fst.resize(count);
     std::vector<uint32_t> stack;
     for (uint32_t i = 0; i < count; i++) {
         const uint8_t* e = &d[i * 12];
-        Entry& x = gFst[i];
+        Entry& x = fst[i];
         x.dir = e[0] != 0;
-        if (i) x.name = strs + (be32(e) & 0xFFFFFF);
-        while (!stack.empty() && gFst[stack.back()].next <= i) stack.pop_back();
-        std::string base = stack.empty() || stack.back() == 0 ? "" : gFst[stack.back()].path + "/";
+        const uint32_t nm = be32(e) & 0xFFFFFF;
+        if (i && nm < names.size()) x.name.assign((const char*)&names[nm], strnlen((const char*)&names[nm], names.size() - nm));
+        while (!stack.empty() && fst[stack.back()].next <= i) stack.pop_back();
+        std::string base = stack.empty() || stack.back() == 0 ? "" : fst[stack.back()].path + "/";
         x.path = i ? base + hostName(x.name) : "";
         x.wname = 0;
         if (x.dir) {
@@ -301,22 +245,323 @@ void loadFst() {
             x.next = be32(e + 8);
             stack.push_back(i);
         } else {
-            x.offset = be32(e + 4);
-            x.length = be32(e + 8);
+            x.src.offset = x.offset = be32(e + 4);
+            x.length = x.onDisc = be32(e + 8);
         }
     }
-    /* disc ID at 0x80000000 (OSBootInfo.diskID) */
-    if (haveBoot) {
-        memcpy(FE9_WII(0x80000000), boot, 0x20);
-        if (memcmp(FE9_WII(0x80000000), "GFEE01", 6))
-            fprintf(stderr, "fe9: DVD: warning: disc ID is %.6s, not GFEE01\n", (const char*)FE9_WII(0x80000000));
-    }
-    fprintf(stderr, "fe9: DVD: %u FST entries from %s\n", count, from.c_str());
-    applyOverlays();
 }
 
-int32_t lookup(const char* path) {
-    loadFst();
+/* a file that is not on the disc: an extra entry after the FST, found by path (find's fallback),
+   not listed by DVDReadDir */
+uint32_t addFile(const std::string& path, const Source& src, uint32_t length) {
+    Entry x{};
+    x.name = path.substr(path.rfind('/') + 1);   /* npos + 1 = 0 */
+    x.path = path;
+    x.src = src;
+    x.length = length;
+    const uint32_t i = (uint32_t)gFst.size();
+    gVirtual[lower(path)] = i;
+    gFst.push_back(x);
+    return i;
+}
+
+bool gJapan;                                      /* the Japanese disc is there (openJapan) */
+std::unordered_map<uint32_t, uint32_t> gVoices;   /* entry of a movie -> its Japanese version */
+
+/* ---- archives: "pack" (tools/formats/pack.py), LZ10-compressed as .cmp ---- */
+Bytes lz10(const Bytes& in) {
+    if (in.size() < 4 || in[0] != 0x10) return in;
+    Bytes out((size_t)in[1] | (size_t)in[2] << 8 | (size_t)in[3] << 16);
+    size_t o = 0, p = 4;
+    while (o < out.size() && p < in.size()) {
+        uint8_t flags = in[p++];
+        for (int b = 0; b < 8 && o < out.size(); b++, flags <<= 1) {
+            if (!(flags & 0x80)) {
+                if (p >= in.size()) return {};
+                out[o++] = in[p++];
+                continue;
+            }
+            if (p + 1 >= in.size()) return {};
+            const size_t len = (size_t)(in[p] >> 4) + 3, back = ((size_t)(in[p] & 15) << 8 | in[p + 1]) + 1;
+            p += 2;
+            if (back > o) return {};
+            for (size_t k = 0; k < len && o < out.size(); k++, o++) out[o] = out[o - back];
+        }
+    }
+    return out;
+}
+/* one file of a "pack" archive (tools/formats/pack.py) */
+bool packed(const Bytes& pack, const char* name, Bytes& out) {
+    if (pack.size() < 8 || memcmp(pack.data(), "pack", 4)) return false;
+    const size_t n = (size_t)pack[4] << 8 | pack[5];
+    for (size_t i = 0; i < n && 24 + 16 * i <= pack.size(); i++) {
+        const uint8_t* e = &pack[8 + 16 * i];
+        const size_t nm = be32(e + 4), at = be32(e + 8), size = be32(e + 12);
+        if (nm + strlen(name) + 1 > pack.size() || strncasecmp((const char*)&pack[nm], name, strlen(name) + 1)) continue;
+        if (at > pack.size() || size > pack.size() - at) return false;
+        out.assign(pack.begin() + (long)at, pack.begin() + (long)(at + size));
+        return true;
+    }
+    return false;
+}
+Bytes toLz10(const Bytes& in) {
+    Bytes out{0x10, (uint8_t)in.size(), (uint8_t)(in.size() >> 8), (uint8_t)(in.size() >> 16)};
+    std::vector<int> head(1 << 15, -1), prev(in.size(), -1);   /* the positions with the same three bytes */
+    auto add = [&](size_t p) {
+        if (p + 2 >= in.size()) return;
+        int& h = head[((uint32_t)in[p] << 10 ^ (uint32_t)in[p + 1] << 5 ^ in[p + 2]) & 0x7FFF];
+        prev[p] = h;
+        h = (int)p;
+    };
+    size_t p = 0, flags = 0;
+    for (int bit = 0; p < in.size(); bit = (bit + 1) & 7) {
+        if (!bit) flags = out.size(), out.push_back(0);
+        size_t best = 0, back = 0;
+        const size_t most = std::min<size_t>(18, in.size() - p);
+        add(p);
+        int q = prev[p];
+        for (int tries = 0; q >= 0 && p - (size_t)q <= 0x1000 && tries < 64 && best < most; q = prev[(size_t)q], tries++) {
+            size_t n = 0;
+            while (n < most && in[(size_t)q + n] == in[p + n]) n++;
+            if (n > best) best = n, back = p - (size_t)q;
+        }
+        if (best < 3) {
+            out.push_back(in[p++]);
+            continue;
+        }
+        out[flags] |= (uint8_t)(0x80 >> bit);
+        out.push_back((uint8_t)((best - 3) << 4 | (back - 1) >> 8));
+        out.push_back((uint8_t)(back - 1));
+        for (size_t i = 1; i < best; i++) add(p + i);
+        p += best;
+    }
+    while (out.size() & 3) out.push_back(0);
+    return out;
+}
+/* the archive with some files replaced: `with` gives the new bytes of a file, or false to keep it;
+   empty when nothing was replaced */
+Bytes repack(const Bytes& pack, const std::function<bool(const std::string&, Bytes&)>& with) {
+    if (pack.size() < 8 || memcmp(pack.data(), "pack", 4)) return {};
+    const size_t n = (size_t)pack[4] << 8 | pack[5];
+    Bytes out;
+    bool any = false;
+    size_t names = pack.size();   /* everything in front of the first file stays: entries, names */
+    for (size_t i = 0; i < n && 24 + 16 * i <= pack.size(); i++) names = std::min<size_t>(names, be32(&pack[8 + 16 * i + 8]));
+    out.assign(pack.begin(), pack.begin() + (long)names);
+    for (size_t i = 0; i < n && 24 + 16 * i <= names; i++) {
+        const size_t nm = be32(&pack[8 + 16 * i + 4]), at = be32(&pack[8 + 16 * i + 8]), size = be32(&pack[8 + 16 * i + 12]);
+        if (nm >= names || at > pack.size() || size > pack.size() - at) return {};
+        Bytes b;
+        if (with((const char*)&pack[nm], b)) any = true;
+        else b.assign(pack.begin() + (long)at, pack.begin() + (long)(at + size));
+        while (out.size() & 31) out.push_back(0);
+        const uint32_t v[2] = {(uint32_t)out.size(), (uint32_t)b.size()};
+        for (int k = 0; k < 8; k++) out[8 + 16 * i + 8 + (size_t)k] = (uint8_t)(v[k / 4] >> (24 - 8 * (k & 3)));
+        out.insert(out.end(), b.begin(), b.end());
+    }
+    while (out.size() & 31) out.push_back(0);
+    return any ? out : Bytes();
+}
+
+/* ---- the mods (docs/port/MODDING.md): <mod>/files/<disc path> replaces the disc's file or adds a
+   new one, <mod>/data/ *.ini changes the game's data over that. The FST entry number stays, the
+   length is the new file's; a later mod (priority, then name) wins. At start.
+   The game reads some files from an archive and never the loose copy next to it (FE8Data.bin, the
+   fonts and icons from system.cmp): a changed copy goes into the archive too, unless a later mod
+   brings the archive itself. ---- */
+const char* const kArchives[] = {"system.cmp", "title.cmp", "window/butai.cmp", "zdbx.cmp", "xcam/bam1/cam.cmp",
+                                 "xcam/bec1/cam.cmp", "xcam/fig1/cam.cmp", "xcam/magic/cam.cmp",
+                                 "xcam/magic/magic.cmp", "xcam/pek1/cam.cmp"};
+bool gCheckOnly;   /* --check-mods: a game may be running, its mods folder stays as it is */
+void applyMods() {
+    if (!gCheckOnly) fe9_mods_install();
+    const std::vector<Fe9Mod> mods = fe9_mods_enabled();
+    if (mods.empty()) return;
+    std::unordered_map<std::string, uint32_t> at;
+    std::vector<std::string> messages;
+    for (uint32_t i = 0; i < gFst.size(); i++) {
+        if (gFst[i].dir) continue;
+        const std::string l = at.emplace(lower(gFst[i].path), i).first->first;
+        if (l.rfind("mess/", 0) == 0 && l.size() > 7 && !l.compare(l.size() - 2, 2, ".m")) messages.push_back(gFst[i].path);
+    }
+    const uint32_t onDisc = (uint32_t)gFst.size();
+    unsigned replaced = 0, added = 0;
+    std::unordered_map<uint32_t, int> by;   /* entry -> number of the mod that changed it, from 1 */
+    int number = 0;
+    for (const Fe9Mod& m : mods) {
+        number++;
+        std::vector<std::string> stack{""};
+        while (!stack.empty()) {
+            const std::string rel = stack.back();
+            stack.pop_back();
+            DIR* d = opendir((m.dir + "/files" + rel).c_str());
+            if (!d) continue;
+            while (dirent* de = readdir(d)) {
+                if (de->d_name[0] == '.') continue;
+                const std::string r = rel + "/" + de->d_name, path = r.substr(1);
+                struct stat st;
+                Source src;
+                src.kind = Source::File;
+                src.file = m.dir + "/files" + r;
+                if (stat(src.file.c_str(), &st) != 0) continue;
+                if (S_ISDIR(st.st_mode)) {
+                    stack.push_back(r);
+                    continue;
+                }
+                auto it = at.find(lower(path));
+                if (it == at.end()) {
+                    at[lower(path)] = addFile(path, src, (uint32_t)st.st_size);
+                    added++;
+                    continue;
+                }
+                Entry& x = gFst[it->second];
+                gVoices.erase(it->second);
+                by[it->second] = number;
+                x.src = src;
+                x.length = (uint32_t)st.st_size;
+                if (it->second < onDisc) {
+                    replaced++;
+                    fprintf(stderr, "fe9: DVD: mod %s replaces %s (%u bytes)\n", m.id.c_str(), x.path.c_str(), x.length);
+                }
+            }
+            closedir(d);
+        }
+    }
+    if (replaced) fprintf(stderr, "fe9: DVD: %u disc file(s) replaced by mods\n", replaced);
+    if (added) fprintf(stderr, "fe9: DVD: %u file(s) added by mods\n", added);
+    auto memory = [&](uint32_t i, Bytes&& bytes) {
+        Entry& x = gFst[i];
+        if (const char* dir = getenv("FE9_DATA_OUT")) {   /* test aid: the patched files, in one folder */
+            if (FILE* f = fopen((std::string(dir) + "/" + x.path.substr(x.path.rfind('/') + 1)).c_str(), "wb")) {
+                fwrite(bytes.data(), 1, bytes.size(), f);
+                fclose(f);
+            }
+        }
+        x.src = Source();
+        x.src.kind = Source::Memory;
+        x.src.bytes = std::make_shared<Bytes>(std::move(bytes));
+        x.length = (uint32_t)x.src.bytes->size();
+    };
+    /* the loose file `name` stands for in archive `a`: a path from the root, or next to the archive */
+    auto loose = [&](const std::string& a, const std::string& name) -> int64_t {
+        auto it = at.find(lower(name));
+        if (it == at.end() && a.find('/') != std::string::npos) it = at.find(lower(a.substr(0, a.rfind('/') + 1) + name));
+        return it == at.end() ? -1 : (int64_t)it->second;
+    };
+    fe9_datamods_apply(mods, messages,
+        [&](const std::string& path, Bytes& out) {
+            auto it = at.find(lower(path)), sys = at.find("system.cmp");
+            if (it == at.end()) return false;
+            Bytes pack;
+            if (sys != at.end() && by.count(sys->second) && by[sys->second] > by[it->second] && readAll(gFst[sys->second], pack) &&
+                packed(lz10(pack), path.c_str(), out)) return true;
+            return readAll(gFst[it->second], out);
+        },
+        [&](const std::string& path, Bytes&& bytes) {
+            const uint32_t i = at.at(lower(path));
+            by[i] = number + 1;
+            memory(i, std::move(bytes));
+        });
+    if (by.empty()) return;
+    for (const char* a : kArchives) {
+        auto it = at.find(a);
+        Bytes b;
+        if (it == at.end()) continue;
+        const int own = by.count(it->second) ? by[it->second] : 0;
+        bool any = false;
+        for (auto& c : by) any |= c.second > own;
+        if (!any || !readAll(gFst[it->second], b)) continue;
+        const bool lz = !b.empty() && b[0] == 0x10;
+        Bytes out = repack(lz ? lz10(b) : b, [&](const std::string& name, Bytes& with) {
+            const int64_t i = loose(a, name);
+            return i >= 0 && by.count((uint32_t)i) && by[(uint32_t)i] > own && readAll(gFst[(uint32_t)i], with);
+        });
+        if (out.empty()) continue;
+        memory(it->second, lz ? toLz10(out) : std::move(out));
+        fprintf(stderr, "fe9: DVD: %s: mod files put in (%u bytes)\n", a, gFst[it->second].length);
+    }
+}
+
+/* ---- the Japanese disc (settings.ini disc.japan, an image or an extracted folder): the enemy
+   lists of Maniac, as zmap/<map>/dispos_maniac.bin (gameplay.cpp fe9_maniac_list), and the movies
+   with Japanese voices (movies.japanese) ---- */
+bool openJapan(std::string root, std::string* error) {
+    struct stat st;
+    if (stat((root + "/files").c_str(), &st) == 0) root += "/files";
+    uint8_t boot[0x440] = {};
+    Bytes d;
+    std::string from;
+    if (!openDisc(root, gJapanIso, boot, d, &from)) {
+        *error = "This is neither a GameCube disc image nor an extracted disc.";
+        return false;
+    }
+    if (memcmp(boot, "GFEJ01", 6)) {
+        *error = "This is not the Japanese disc of the game (Souen no Kiseki, GFEJ01) but " + std::string((const char*)boot, 6) + ".";
+        return false;
+    }
+    std::vector<Entry> fst;
+    parseFst(d, fst);
+    auto source = [&](const Entry& e) {
+        Source s = e.src;
+        s.kind = gJapanIso.isOpen() ? Source::Japan : Source::File;
+        s.file = root + "/" + e.path;
+        return s;
+    };
+    unsigned maps = 0;
+    for (Entry& e : fst) {
+        if (e.dir) continue;
+        const std::string l = lower(e.path);
+        const size_t cut = l.rfind('/');
+        e.src = source(e);
+        if (l.rfind("zmap/", 0) == 0 && l.compare(cut, std::string::npos, "/dispos.cmp") == 0) {
+            Bytes b;
+            Source s;
+            s.kind = Source::Memory;
+            s.bytes = std::make_shared<Bytes>();
+            const std::string path = e.path.substr(0, cut) + "/dispos_maniac.bin";
+            if (gVirtual.count(lower(path)) || !readAll(e, b) || !packed(lz10(b), "dispos_m.bin", *s.bytes)) continue;
+            addFile(path, s, (uint32_t)s.bytes->size());
+            maps++;
+        }
+        for (const char* v : {"movie/opening.thp", "movie/s01.thp", "movie/s02.thp", "movie/s05.thp", "movie/s08.thp",
+                              "sound/gcfe_bgm_evt_ashnard2_32k.stm"})
+            if (l == v)
+                for (uint32_t i = 0; i < gFst.size(); i++)
+                    if (!gFst[i].dir && gFst[i].src.kind == Source::Disc && lower(gFst[i].path) == l && !gVoices.count(i)) {
+                        gVoices[i] = addFile("japan/" + e.path, e.src, e.length);
+                        break;
+                    }
+    }
+    gJapan = maps != 0;
+    if (!gJapan) *error = "The Japanese disc has no enemy lists. The file may be damaged.";
+    fprintf(stderr, "fe9: DVD: Japanese disc %s: %u Maniac map(s), %zu movie(s)\n", from.c_str(), maps, gVoices.size());
+    return gJapan;
+}
+
+void loadFst() {
+    if (gInit) return;
+    gInit = true;
+    uint8_t boot[0x440] = {};
+    Bytes d;
+    std::string from;
+    if (!openDisc(gRoot, gIso, boot, d, &from)) {
+        fprintf(stderr, "fe9: DVD: cannot read %s\n", from.c_str());
+        exit(2);
+    }
+    parseFst(d, gFst);
+    /* disc ID at 0x80000000 (OSBootInfo.diskID) */
+    memcpy(FE9_WII(0x80000000), boot, 0x20);
+    if (memcmp(FE9_WII(0x80000000), "GFEE01", 6))
+        fprintf(stderr, "fe9: DVD: warning: disc ID is %.6s, not GFEE01\n", (const char*)FE9_WII(0x80000000));
+    fprintf(stderr, "fe9: DVD: %zu FST entries from %s\n", gFst.size(), from.c_str());
+    const char* japan = fe9_setting("disc.japan");
+    std::string error;
+    if (japan && *japan && !openJapan(japan, &error)) fe9_mods_problem("Japanese disc " + std::string(japan) + ": " + error);
+    applyMods();
+    gFst.reserve(gFst.size() + 256);   /* a Japanese disc chosen later adds files: nothing may move then */
+}
+
+int32_t find(const char* path) {
     uint32_t dir = *path == '/' ? 0 : gCurDir;
     const char* p = path;
     while (*p) {
@@ -352,6 +597,14 @@ int32_t lookup(const char* path) {
     }
     return (int32_t)dir;
 }
+int32_t lookup(const char* path) {
+    loadFst();
+    const int32_t e = find(path);
+    auto it = e < 0 ? gVoices.end() : gVoices.find((uint32_t)e);
+    if (it == gVoices.end()) return e;
+    const char* on = fe9_setting("movies.japanese");
+    return on && !strcmp(on, "on") ? (int32_t)it->second : e;
+}
 
 void setU32(void* o, unsigned off, uint32_t v) { memcpy((uint8_t*)o + off, &v, 4); }
 uint32_t getU32(const void* o, unsigned off) { uint32_t v; memcpy(&v, (const uint8_t*)o + off, 4); return v; }
@@ -386,37 +639,14 @@ int32_t readEntry(uint32_t ent, void* dst, int32_t len, int32_t off) {
     else if ((uint32_t)off + (uint32_t)len > x.length) len = (int32_t)(x.length - (uint32_t)off);
     if (want > len) memset((uint8_t*)dst + len, 0, (size_t)(want - len));
     if (!len) return want;
-    size_t got;
-    if (!x.overlay.empty()) {
-        FILE* f = fopen(x.overlay.c_str(), "rb");
-        if (!f) {
-            fprintf(stderr, "fe9: DVD: cannot open %s\n", x.overlay.c_str());
-            return -1;
-        }
-        fseek(f, off, SEEK_SET);
-        got = fread(dst, 1, (size_t)len, f);
-        fclose(f);
-    } else if (gIso.isOpen()) {
-        got = gIso.read(dst, (size_t)len, (uint64_t)x.offset + (uint32_t)off) ? (size_t)len : 0;
-    } else {
-        std::string path = gRoot + "/" + x.path;
-        FILE* f = fopen(path.c_str(), "rb");
-        if (!f) {
-            fprintf(stderr, "fe9: DVD: cannot open %s\n", path.c_str());
-            return -1;
-        }
-        fseek(f, off, SEEK_SET);
-        got = fread(dst, 1, (size_t)len, f);
-        fclose(f);
-    }
+    const bool ok = readAt(x, dst, (size_t)len, (uint32_t)off);
     gReads++;
     noteRead(x.path, gReads);
-    if (got != (size_t)len) fprintf(stderr, "fe9: DVD: short read %s +%#x %#x -> %p\n", x.path.c_str(), off, len, dst);
-    if (got == (size_t)len) got = (size_t)want;
+    if (!ok) fprintf(stderr, "fe9: DVD: short read %s +%#x %#x -> %p\n", x.path.c_str(), off, len, dst);
     if (trace() || off == 0)
         fprintf(stderr, "fe9: DVD read %s +%#x %#x -> %#lx\n", x.path.c_str(), off, len,
                 (unsigned long)((uintptr_t)dst - fe9_win));
-    return (int32_t)got;
+    return ok ? want : -1;
 }
 
 struct Pending {
@@ -467,22 +697,30 @@ uint32_t wname(uint32_t ent) {
 bool fe9_dvd_read_disc(const std::string& path, std::vector<uint8_t>& out) {
     int32_t e = lookup(("/" + path).c_str());
     if (e <= 0 || gFst[(uint32_t)e].dir) return false;
-    const Entry& x = gFst[(uint32_t)e];
-    out.assign(x.length, 0);
-    if (!x.length) return true;
-    if (gIso.isOpen() && x.overlay.empty()) return gIso.read(out.data(), x.length, x.offset);
-    std::string p = x.overlay.empty() ? gRoot + "/" + x.path : x.overlay;
-    FILE* f = fopen(p.c_str(), "rb");
-    if (!f) return false;
-    size_t got = fread(out.data(), 1, x.length, f);
-    fclose(f);
-    return got == x.length;
+    return readAll(gFst[(uint32_t)e], out);
+}
+/* the same without the mods */
+bool fe9_dvd_read_original(const std::string& path, std::vector<uint8_t>& out) {
+    loadFst();
+    const int32_t e = find(("/" + path).c_str());
+    if (e <= 0 || gFst[(uint32_t)e].dir || !gFst[(uint32_t)e].onDisc) return false;
+    Entry x = gFst[(uint32_t)e];
+    x.src = Source();
+    x.src.offset = x.offset;
+    x.length = x.onDisc;
+    return readAll(x, out);
+}
+/* game thread: takes the Japanese disc into use at once */
+bool fe9_dvd_open_japan(const std::string& path, std::string* error) {
+    loadFst();
+    return openJapan(path, error);
 }
 
 extern "C" {
 
 void fe9_dvd_set_root(const char* files) { gRoot = files; }
 unsigned fe9_dvd_reads(void) { return gReads; }
+int fe9_dvd_japan(void) { return gJapan; }
 /* asynchronous reads whose completion has not run yet (game CPU only, like gInFlight) */
 int fe9_dvd_busy(void) {
     for (auto& kv : gInFlight)
@@ -502,6 +740,7 @@ int fe9_dvd_seen(const char* part, unsigned since) {
 /* host path lookup without the miss message (battlemodels.cpp) */
 int fe9_dvd_exists(const char* path) { return lookup(path) >= 0; }
 void DVDInit(void) { loadFst(); }
+void fe9_dvd_check_only(void) { gCheckOnly = true; }
 void DVDSetAutoFatalMessaging(int on) { (void)on; }
 int DVDSetAutoInvalidation(int on) { (void)on; return 1; }
 int32_t DVDGetDriveStatus(void) { return 0; /* DVD_STATE_END: idle */ }

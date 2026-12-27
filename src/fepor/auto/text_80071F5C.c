@@ -653,6 +653,9 @@ void fn_80071E0C(void *arg0, void *arg1);
 #pragma cplusplus reset
 
 
+#if TARGET_PC /* unitmenu.cpp */
+extern "C" float fe9_menu_scale(const void *menu);
+#endif
 void fn_80071F5C(void *unused, void *win) {
 #pragma cplusplus on
     void fn_8000A258(void);
@@ -692,6 +695,9 @@ void fn_80071F5C(void *unused, void *win) {
         virtual f32 v25() = 0;
     };
     f32 scale = fn_800067BC(5, lbl_80369314, lbl_803692E0, fn_80023EE0(win), lbl_803692E0);
+#if TARGET_PC
+    scale *= fe9_menu_scale(win);
+#endif
     fn_8000A258();
     fn_80009C20((f32)M2C_FIELD(win,s16 *,0x30), (f32)M2C_FIELD(win,s16 *,0x32),
         M2C_FIELD(win,Model **,0x3C)->v25(), (f32)(M2C_FIELD(win,s16 *,0x34)/2),

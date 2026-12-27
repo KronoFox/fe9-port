@@ -4,6 +4,8 @@
 #if TARGET_PC /* passthrough callees with the definition's prototype (register arguments) */
 s8 fn_8003A398__pt(void *) __asm__(FE9_SYM_PFX "fn_8003A398");
 void fn_800F0A3C__pt(s32) __asm__(FE9_SYM_PFX "fn_800F0A3C");
+void *fn_80024398__menu(void *, s32, s32) __asm__(FE9_SYM_PFX "fn_80024398");   /* returns the menu */
+extern "C" void fe9_unit_menu_opened(void *menu);   /* unitmenu.cpp */
 #endif
 extern void fn_80006220(s32);
 extern void fn_8002D780(s32);
@@ -268,6 +270,10 @@ void fn_80073E34(s32 arg0) {
 
     p = lbl_802EF4C8;
     p[8] = 0;
+#if TARGET_PC
+    fe9_unit_menu_opened(fn_80024398__menu(&lbl_80367414, arg0, 0));
+#else
     fn_80024398(&lbl_80367414, arg0, 0);
+#endif
 }
 

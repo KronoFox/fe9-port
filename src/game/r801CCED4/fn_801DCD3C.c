@@ -29,6 +29,9 @@ void *memcpy(void *dst, const void *src, u32 n);
 extern void *lbl_803674F4;
 extern GXColor lbl_8036B620;
 extern GXColor lbl_8036B624;
+#if TARGET_PC
+int fe9_difficulties(void);   /* extras.cpp */
+#endif
 
 typedef struct Vec2s { s16 x; s16 y; } Vec2s;
 
@@ -190,6 +193,11 @@ void fn_801DCD3C(Dialog *dlg) {
                 color = 1;
             }
             fn_8001003C((x0 + dlg->button[2].x) - dlg->originX, (y0 + (dlg->button[2].y + yOff)) - dlg->originY, color, 1, 0, 1.0f, 0.0f, fn_8000E0E4("FM_MANIAC"));
+#if TARGET_PC
+            if (fe9_difficulties() == 4) {   /* extras.cpp; the American texts call Maniac "Difficult" */
+                fn_8001003C((x0 + dlg->button[3].x) - dlg->originX, (y0 + (dlg->button[3].y + yOff)) - dlg->originY, 1, 1, 0, 1.0f, 0.0f, "Maniac");
+            }
+#endif
             break;
         case 2:
             color = 1;
@@ -239,6 +247,11 @@ void fn_801DCD3C(Dialog *dlg) {
         case 2:
             msg = "FM_MANIAC_EX";
             break;
+#if TARGET_PC
+        case 3:
+            msg = "Difficulty: \201\232\201\232\201\232\201\232\nThe highest difficulty of the\nJapanese game.";
+            break;
+#endif
         }
         break;
     case 2:

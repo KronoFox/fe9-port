@@ -26,10 +26,27 @@ build folder crashed in the GX calls).
 `-SkipTu` skips the TU check when only host code changed. `sources.cmake` must be regenerated
 after any game source change (the Win64 ABI copies are made from the TUs).
 
+After a change in `src/`, in this order:
+
+```powershell
+python -I tools/port/check_hooks.py
+python -I tools/port/host_tu.py check --changed
+python -I tools/port/host_sources.py --out build/port-gfx/sources.cmake
+```
+
+Then `ninja -C build/port-gfx`. `check_hooks.py` names changed functions the link takes from another file
+(many functions exist in several files under `src/`; a change in the wrong copy does nothing).
+`--changed` checks only files whose text is newer than their last result; a change of a header or of the
+tools it uses checks all. The Win64 copies are cached per file in `build/port-gfx/win64_abi/cache.pkl`, which
+can be deleted at any time.
+
 Run: `build\port-gfx\fe9_host.exe orig/GFEE01/files` (or the ISO). Without a console of
 another program (Explorer), or outside the checkout (no `orig/GFEE01` in the current folder; a Steam
 client with a visible console such as Millennium shares it with the game), it starts in app mode, with
 the setup pages (`RELEASE.md`, "First start"); `FE9_APP=0|1` forces either mode.
+In a checkout with the disc in `orig/GFEE01/files` the program also starts by itself (shortcut, taskbar,
+double click): with `data\` and that disc, as `play.cmd` does (`fe9_app_own_build`, `app_mac.cpp`).
+Its icon is `icon.ico` in the checkout's root, if there is one (git-ignored; built in by CMake).
 User folder: `Path of Radiance Data` next to the executable if it exists and can be written to
 (portable; the release zip ships it), else `%APPDATA%\Path of Radiance`. The saves (`card_a\`)
 are always in `%APPDATA%\Path of Radiance`, so that deleting the game never deletes them. In app mode Aurora's

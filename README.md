@@ -55,14 +55,20 @@ like the original.
   Game Over
 - **Speed:** turbo, faster battle scenes, enemy phases and level-ups, instant text; in turbo the
   cursor, menus, music, weather and waiting units keep their normal speed, and movies play in full
-- **Mouse control** on the map and in menus
-- **PC keyboard controls:** WASD moves the cursor, the arrow keys move the map camera, Enter or
-  Space confirms, Escape goes back; every key can be changed in the mod menu (Controls)
-- **Danger zone** for enemy ranges
+- **Mouse and keyboard like a strategy game:** the wheel zooms, the edges of the window and WASD move
+  the map, the middle button drags it, Q and E turn it; left click confirms, right click goes back.
+  The pointer is the glove of the game's menus. Every key can be changed in the mod menu (Controls)
+- **Playable with the mouse alone:** click a unit and its commands open beside it; click a square to move,
+  an enemy to attack. Move puts the commands away when they hide a square. Buttons on the screen, in the
+  game's own frames, do the rest: End Turn, status, next unit, map menu, danger zone, battle speed, pause and skip
+- **Help that says what a stat does:** point at a stat on the status screen to see what it adds and how much
+  speed is needed to strike twice, in the numbers of that unit
+- **Button hints** on the map and in battle with the keys or buttons you use; H hides them
+- **Danger zone** for enemy ranges; the range of an enemy you select shows on top of it
 - **Graphics:** higher resolution, MSAA, true 16:9 (more of the scene at the sides, HUD at the
-  edges), 4:3 or stretched
+  edges), 4:3 or stretched, CRT filter (flat monitor or curved TV)
 - **HD textures** (any Dolphin-format pack for this game), **sharper font**, **button icons** for
-  Xbox / PlayStation / Switch
+  keyboard and mouse, Xbox, PlayStation and Switch, laid out like the controller
 - **Battle models on the map** instead of the small map models
 - **Level-ups:** random as in the original, average or maximum
 - Saves use the GameCube memory card format, so Dolphin saves can be copied in and out
@@ -104,7 +110,7 @@ A guard (`tools/guard/`, hooks and CI) keeps game files out of the repository.
   [nod](https://github.com/encounter/nod) for compressed discs (licenses in `THIRD_PARTY.txt` for
   [Mac](tools/macos/THIRD_PARTY.txt), [Windows](tools/windows/THIRD_PARTY.txt) and
   [Linux](tools/linux/THIRD_PARTY.txt)).
-- Button icons from Kenney's Input Prompts (CC0).
+- Button icons: drawn by `tools/mods/button_icons/draw_glyphs.py`; packages use Kenney's Input Prompts (CC0).
 - A lot of this was written together with AI coding agents and checked against the real game
   in Dolphin.
 

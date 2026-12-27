@@ -300,9 +300,13 @@ s32 fn_80013E24(s32 arg0) {
     u8 *node;
     u8 *next;
     u8 a,b,c;
+#if TARGET_PC
+    void fe9_maniac_script(u8 *);
+#endif
     loaded=(fn_8005C6A0(arg0)>>14)&1;
     p=fn_8005C84C(arg0);
 #if TARGET_PC
+    fe9_maniac_script(p);   /* extras.cpp */
     /* the .cmb script file is little-endian on disc and the console swaps its header to its
        own (big-endian) order; the host is little-endian: no swap */
     if (0) {

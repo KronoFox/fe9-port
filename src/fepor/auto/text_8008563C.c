@@ -1115,13 +1115,16 @@ void fe9_mouse_take(void);
 int fe9_mouse_at(float *x, float *y);
 void fe9_mouse_unclick(void);
 void fe9_mouse_pick(int hit);
+int fe9_mouse_last(void);
+int fe9_mouse_hover(void);
+void fe9_mouse_no_hand(void);
 static int fe9StatusHelpAt(void *self, float mx, float my) {
     u32 *fn_80037BD0(void *, s32);
     extern Menu888Entry lbl_80288FE8[][37];
     s32 page = M2C_FIELD(self, s8 *, 9), i, best = -1;
     f32 bx = -1000.0f;
     if (page < 0 || page > 2) return -1;
-    if (mx < 0.08f * 608.0f || mx > 0.92f * 608.0f) return -1;   /* the edges turn the page */
+    if (mx < 0.06f * 608.0f || mx > 0.94f * 608.0f) return -1;   /* the edges turn the page */
     for (i = 0; i < 37; i++) {
         Menu888Entry *e = &lbl_80288FE8[page][i];
         u32 type = e->type;
@@ -1138,6 +1141,53 @@ static int fe9StatusHelpAt(void *self, float mx, float my) {
             bx = e->x, best = i;
     }
     return best;
+}
+/* resting on an entry (or a click on it) opens its help, leaving it or any button closes it; the screen
+   goes on as without help. 1: nothing else in this frame */
+static int fe9StatusHover(void *self, void *proc, u32 keys) {
+    u8 fn_80166D8C(void *);
+    void fn_8016758C(void *, void *, void *, f32, f32);
+    void fn_8007DAC4(void *, void *);
+    void fn_801673D0(void *);
+    extern Menu888Entry lbl_80288FE8[][37];
+    extern u8 lbl_80330D68[], lbl_8026C86C[];
+    static int open, at = -1, since;
+    f32 mx, my;
+    const int k = fe9_mouse_peek(&mx, &my), shown = fn_80166D8C(lbl_80330D68) != 0;
+    const int hit = k && (k == 2 || (fe9_mouse_last() && fe9_mouse_hover())) ? fe9StatusHelpAt(self, mx, my) : -1;
+    Menu888Entry *e = hit >= 0 ? &lbl_80288FE8[M2C_FIELD(self, s8 *, 9)][hit] : 0;
+    if (!shown) open = 0;
+    if (open) {
+        fe9_mouse_no_hand();   /* the help window's gauntlet */
+        since = hit >= 0 ? 0 : since + 1;
+        if (keys & 0x800) {   /* the help button: it stays, as if opened with it */
+            M2C_FIELD(self, s16 *, 4) = 1;
+            open = 0, at = -1;
+            return 1;
+        }
+        if (keys || (k == 2 && hit < 0) || since > 8) {
+            open = 0, at = -1;
+            fn_801673D0(lbl_80330D68);
+            return 0;
+        }
+        if (k == 2) fe9_mouse_take();
+        if (hit >= 0 && hit != M2C_FIELD(self, s32 *, 0x1C)) {
+            M2C_FIELD(self, s32 *, 0x1C) = hit;
+            fn_8007DAC4(self, e);
+        }
+        return 1;
+    }
+    if (shown) return 1;
+    if (hit < 0 || keys) { at = -1; return 0; }
+    since = hit == at ? since + 1 : 0, at = hit;
+    if (k != 2 && since < 16) return 0;
+    if (k == 2) fe9_mouse_take();
+    open = 1, since = 0;
+    fe9_mouse_no_hand();
+    M2C_FIELD(self, s32 *, 0x1C) = hit;
+    fn_8016758C(lbl_80330D68, proc, lbl_8026C86C + 0x3E1, e->x, e->y);
+    fn_8007DAC4(self, e);
+    return 1;
 }
 #endif
 
@@ -1303,7 +1353,11 @@ void fn_800888A4(void *arg0) {
     buttons = M2C_FIELD(lbl_80367240, u32 *, 4);
     repeat = M2C_FIELD(lbl_80367240, u32 *, 0xC);
     pressed = buttons & (M2C_FIELD(lbl_80367240, u32 *, 8) ^ buttons);
+#if TARGET_PC
+    if (fe9StatusHover(self, arg0, pressed | repeat)) return;
+#else
     if (fn_80166D8C(lbl_80330D68) != 0) return;
+#endif
     if (pressed & 0x200) {
         fn_8000C070(arg0, 3);
         fn_801475FC(lbl_8026C86C + 0x394, 100);
@@ -1339,21 +1393,6 @@ void fn_800888A4(void *arg0) {
         fn_801475FC(lbl_8026C86C + 0x3C0, 100);
         return;
     }
-#if TARGET_PC
-    {   /* mouse.cpp: a click on an entry opens its help (the click is not A); others go on (edges) */
-        f32 mx, my;
-        s32 hit;
-        if (fe9_mouse_peek(&mx, &my) == 2 && (hit = fe9StatusHelpAt(self, mx, my)) >= 0) {
-            fe9_mouse_take();
-            M2C_FIELD(self, s16 *, 4) = 1;
-            M2C_FIELD(self, s32 *, 0x1C) = hit;
-            entry = &lbl_80288FE8[M2C_FIELD(self, s8 *, 9)][hit];
-            fn_8016758C(lbl_80330D68, arg0, lbl_8026C86C + 0x3E1, M2C_FIELD(entry, f32 *, 0), M2C_FIELD(entry, f32 *, 4));
-            fn_8007DAC4(self, entry);
-            return;
-        }
-    }
-#endif
     if (pressed & 0x800) {
         select = sp8;
         initial = lbl_8026C7D0;

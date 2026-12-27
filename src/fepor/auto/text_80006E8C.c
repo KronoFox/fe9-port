@@ -224,6 +224,12 @@ void fn_80007124(u8 *arg0) {
     dst[0x19] = dst[0xD];
     dst[0x1A] = dst[0xE];
     dst[0x1B] = dst[0xF];
+#if TARGET_PC /* hud.cpp: the buttons a text names can be clicked */
+    {
+        extern void fe9_prompt_text(const void *text, const void *node, const void *state);
+        if (arg0) fe9_prompt_text(arg0, dst, g + 0x20);
+    }
+#endif
 }
 
 void fn_800071D8(u32 arg0, f32 arg1);

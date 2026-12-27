@@ -887,6 +887,7 @@ __attribute__((weak)) void* fe9_gfx_hwnd(void) { return nullptr; }
 
 /* modbuild.cpp: a mod build still running when the window is closed */
 __attribute__((weak)) void fe9_modbuild_stop(void) {}
+__attribute__((weak)) int fe9_ctrlinfo_place(int, int, float*) { return 0; }   /* padlayout.cpp */
 /* update.cpp */
 __attribute__((weak)) void fe9_update_boot(void) {}
 __attribute__((weak)) void fe9_update_clean_exit(void) {}

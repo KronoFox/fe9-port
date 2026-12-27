@@ -142,10 +142,13 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | menu page | settings.ini | default | what |
 |---|---|---|---|
 | Graphics | `graphics.resolution` window \| 1..4, `graphics.aspect` 16:9 (WIDESCREEN.md) \| 4:3 \| stretch ("Fill window"), `graphics.side_pattern` on \| off (16:9: ornament beside painted pictures), `graphics.msaa` 1 \| 4, `graphics.anisotropy` 16 \| 4 \| 1, `graphics.vsync` | window, 16:9, on, 1, 16, on (window only) | internal resolution (`VISetFrameBufferScale`), aspect, MSAA / filter (restart) |
+| | `graphics.crt` off \| flat \| curved | off | the picture as on a flat monitor or a curved TV; see "CRT filter" below |
 | Textures | `textures.<category>`, `mods.<mod>`, `mods.<mod>.variant`, `mods.hd_folder` | hd, on | HD categories (F2 flips all), mod variants (`mod.ini variants = a, b` → `<mod>/<variant>/textures`; `categories = ignore`: not switched by the categories or F2); also the texture mods: sharp font and button icons |
 | Mods | `mods.<mod>` | on | the other mods on / off (not the HD texture packs: Textures switches them). With the `battle-models` mod: "Battle models on the map" and, indented below it, "Battle Model Settings" and "Regenerate Battle Models"; without it the switch greyed out (Off) and "Generate Battle Models" indented below it (the mod builder with only the battle step, `fe9_modbuild_build`). "Build HD Sharp Font and HD Button Icons" (one package, both built) while `sharp-font` or `button-icons` is not in the mods folder. "Set Mod Folder..." (folder chooser for `mods.hd_folder`, an HD texture pack used in place as the mod "hd-folder"; a folder without textures of this game is not taken, with a note below the entry). "Show Mod Folder in Finder" (Explorer, the file manager) opens the mods folder. |
-| | `map.danger_zone`, `map.danger_color` yellow \| green \| pink \| white \| original | off, yellow | every enemy counts as marked (`fn_8001F140`), colour of marked areas (`fn_80049E24`); redrawn on the next free cursor. In game the `danger` action of input.ini (default **V**, controller L1 / LB / L) switches it on and off |
+| | `map.danger_zone`, `map.danger_color` yellow \| green \| pink \| white \| original | off, yellow | the reach of every enemy (`fn_8001F140`) as a layer of its own and its colour (`fn_80049E24`); enemies marked with A or a click keep the game's red on top of it; redrawn on the next free cursor. In game the `danger` action of input.ini (default **V**, controller L1 / LB / L) switches it on and off |
 | Speed | `speed.turbo_factor` 2..8, `speed.turbo_mode` toggle \| hold | 3, toggle | turbo key **Tab** / right stick button: console clock × factor (`fe9_os_set_turbo`), paused while a game control is held, vsync off meanwhile; ⏩ badge |
+| | `speed.hold` 1 \| 2 \| 3 \| 4, `speed.pause` | 3, on | in a fight or a staff, 3D or on the map: hold **A** = faster, **X** = pause and go on (`encounter.cpp`); not during a conversation in it |
+| | `speed.display` | on | the speed and its two buttons, with the mouse as buttons to click (without them when `input.hints = off`) at the bottom right of a fight (`gamemenu.cpp` `battleBar`): the player's keys, or the buttons of the controller used last. Scripted runs: `FE9_BATTLE_BAR=1` or `pad` |
 | | `speed.battle` 1 \| 1.5 \| 2 \| 3 | 1 | clock factor while the battle scene (`E_KiriEnt`) runs |
 | | `speed.enemy` 1 \| 2 \| 3 \| 5 | 1 | clock factor for the other armies' phases |
 | | `speed.windows` 1 \| 1.5 \| 2 \| 2.5 \| 3 | 1 | "Exp and Level up animation": EXP bar and level-up window |
@@ -155,8 +158,15 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | Rewind | `rewind.enabled`, `rewind.per_chapter` 1 \| 3 \| 5 \| 10 \| 0, `rewind.rng` same \| new | off, 3, same | see below |
 | Checkpoints | `checkpoints.enabled` | off | on the page "Rewind and Checkpoints", with export / import; see "Checkpoints" below |
 | Restart Chapter | `restart.gameover` | on | see "Restart chapter" below |
-| Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger`; changed on the Controls page (P7_APP.md "Changing keys") |
+| Extras | `extras.unlock` | off | sound room, gallery, trial maps, theater and the growth question without a cleared game or GBA link; only what the menus read, never the save (`extras.cpp`) |
+| | `disc.japan`, `movies.japanese` | , off | the Japanese disc (Souen no Kiseki): difficulty Maniac at New Game, Japanese movie voices |
+| Controls | `input.ini` | | bindings incl. `turbo`, `menu`, `rewind`, `danger`, `hints`; changed on the Controls page (P7_APP.md "Changing keys") |
+| | `input.hints` | all | button hints on the map and in battle: `all`, `game` (without the port's extras), `off` (P7_APP.md "Button hints") |
+| | `input.cursor`, `input.mouse_edge`, `input.camera_speed`, `input.arrows` | glove, on, normal, camera | the pointer, scrolling at the window's edges, the speed of the camera, what the camera keys do (P7_APP.md) |
 | | `input.arrows` camera \| cursor | camera | what the arrow keys do on the map |
+| | `input.unit_menu` beside \| game | beside | with the mouse: a unit's commands beside it at once, or the game's menu at the right (`unitmenu.cpp`) |
+| | `input.buttons` | on | with the mouse: buttons on the screen to click (`hud.cpp`); off: the list of keys |
+| | `ui.help_size` 50..100 | 70 | size of the help window in percent (`stathelp.cpp`) |
 
 Removed from the menu (Enzo, 2026-12-20): `speed.map`, `battle.anims`, `text.skip_read`. Their hooks stay in
 `gameplay.cpp`, but an old value in settings.ini no longer counts (the game's own options decide).
@@ -305,15 +315,42 @@ already leads to the base. Code: `port/dol-extra/restart.cpp`.
 
 ### Button icons
 
-`tools/mods/button_icons/build.sh KENNEY_DIR` → `build/mods/button-icons` (link or copy into
-the mods folder): the GameCube glyphs in `window/icon.tpl` image 0 (row 1: A, B, C-stick, Y, X,
-stick, L, R, d-pad, Start, Z, stick directions) as Xbox / PlayStation / Switch glyphs (Kenney
-Input Prompts, CC0), 4x, pasted into the HD pack's icon sheet when it is there. Variant switch
-under Textures. SVGs are rendered with a tiny AppKit tool (`svg2png.swift`), no cairo needed.
+Mod `button-icons`: the GameCube glyphs in `window/icon.tpl` image 0 (row 1: A, B, C-stick, Y, X,
+stick, L, R, d-pad, Start, Z, stick directions) as Xbox / PlayStation / Switch glyphs or keys, 4x, pasted into
+the HD pack's icon sheet when it is there. Variant switch under Textures. The mod builder draws the
+glyphs itself: `tools/mods/button_icons/draw_glyphs.py` (CC0, one short function per button;
+`--preview` puts all of them on one picture). `mods.button-icons.variant = auto`
+(the default) takes the set of the controller in use (`fe9_input_pad_style`), and the keys while the
+keyboard or the mouse is used.
+
+The Keyboard set is a kit, not a finished sheet: `Keyboard/keys/` (one picture per key and mouse button,
+`tools/mods/button_icons/draw_keys.py`, names as in `input.ini`), `sheet.png` (the icon sheet without its buttons)
+and `cells.tsv` (what belongs where). `keyicons.cpp` puts the sheet together from the keys bound now and
+does so again when a key is changed.
+
+The controller help in the map corner (`window/ctrlinfo`, `fn_8018DE24`) has each button where that
+controller has it: `tools/mods/button_icons/layouts.tsv` says where the buttons and their words go.
+The builder paints the panel from it and puts the rows into the mod (`<style>/ctrlinfo.tsv`), the
+game reads them (`padlayout.cpp`). Moving a button is a change of that one file; a style without
+rows, and the GameCube glyphs, keep the places of the console.
+
+With Kenney's glyphs instead:
+`tools/mods/button_icons/build.sh KENNEY_DIR` → `build/mods/button-icons`, or `--glyphs KENNEY_DIR` for
+`build_all.py`; the SVGs are rendered with a tiny AppKit tool (`svg2png.swift`), no cairo needed.
 The roles follow the default bindings (A = south, B = east, X = west, Y = north, Z = shoulders,
 L / R = triggers). Also `fe9menu_back.png` / `fe9menu_start.png` (whole glyphs, found by name) for the port's own
 prompts: the title screen's mod menu hint shows Select and Start with them (GameCube has no
 Select; without the mod the hint says "Select" and shows the GameCube Start glyph).
+
+### CRT filter
+
+`graphics.crt`, live: `flat` = a monitor with an aperture grille, `curved` = a TV with a bent glass, a
+slot mask, a softer beam and more glow. The picture goes through one pass right before the window
+(`deps/aurora/lib/gfx/crt.cpp`, patch 0017; both looks are one row each in its table `Looks`); menus and
+the speed display are drawn after it and stay sharp. It works in linear light and keeps the picture's
+brightness (14 % go into headroom for the pattern); scanlines are whole pixels, at least three, so
+nothing beats or flickers at any window size. The mouse follows the bent picture (`aurora_crt_point`).
+Screenshots of scripted runs are taken before the filter.
 
 ### Not ported
 

@@ -265,6 +265,7 @@ int fe9_mouse_at(float *x, float *y);
 unsigned fe9_mouse_steer(int cur, int hit, unsigned less, unsigned more);
 void fe9_title_menu_tick(int listShown);
 int fe9_restart_filemenu(int listShown);
+int fe9_difficulties(void);   /* extras.cpp: 3, with Maniac 4 */
 /* choice i of the question window (x330, fn_801DC588) is drawn at +0xE / +0x10 (4 bytes each), the
    window's left edge is +6, its width +0xA: a choice reaches to the next one's text, the last to
    the window's edge. The description box below starts about 40 under the choices. */
@@ -288,7 +289,7 @@ static s32 fe9MouseFileMenu(State801D3D3C *o) {
     case 0x2C6: cur = &o->x12; slot = 0; n = o->x15; break;
     case 0x6A: case 0xCE: case 0x196: case 0x1FA: case 0x25E: cur = &o->x12; slot = 1; n = 5; break;
     case 0x19A: case 0x326: cur = &o->x13; slot = 1; n = 5; break;
-    case 0xA: case 0x74: case 0x3F2: return fe9MouseChoices(o, 3);   /* difficulty */
+    case 0xA: case 0x74: case 0x3F2: return fe9MouseChoices(o, fe9_difficulties());
     case 0x76: return fe9MouseChoices(o, 2);                         /* random / fixed growth */
     case 0x3ED: return fe9MouseChoices(o, 4);                        /* chapter */
     default: return 0;
@@ -642,9 +643,15 @@ void fn_801D3D3C(s8 *arg0) {
         }
         if (temp_r29 & 0x02000002) {
             temp_r31->x14 = (u8) (temp_r31->x14 + 1);
+#if TARGET_PC
+            if (temp_r31->x14 >= fe9_difficulties()) {
+                temp_r31->x14 = fe9_difficulties() - 1;
+            }
+#else
             if (temp_r31->x14 > 2) {
                 temp_r31->x14 = 2U;
             }
+#endif
             if (old != temp_r31->x14) {
                 var_r26_2 = 1;
             }
@@ -668,6 +675,12 @@ void fn_801D3D3C(s8 *arg0) {
                 x = M2C_FIELD(temp_r31, s16 *, 0x346);
                 y = M2C_FIELD(temp_r31, s16 *, 0x348);
                 break;
+#if TARGET_PC
+            case 3:   /* Maniac */
+                x = M2C_FIELD(temp_r31, s16 *, 0x34A);
+                y = M2C_FIELD(temp_r31, s16 *, 0x34C);
+                break;
+#endif
             }
             fn_801D8D78(temp_r31->x52E, x, y, 0, 1);
             fn_801DE3BC(temp_r31->x330, temp_r31->x14);
@@ -696,6 +709,11 @@ void fn_801D3D3C(s8 *arg0) {
             }
             v = var_r3_2;
             break;
+#if TARGET_PC
+        case 3:
+            v = 2;
+            break;
+#endif
         }
         fn_801E1440(lbl_803682F0, v, temp_r31->x19 != 0);
         }
@@ -1087,9 +1105,15 @@ void fn_801D3D3C(s8 *arg0) {
         }
         if (temp_r29 & 0x02000002) {
             temp_r31->x14 = (u8) (temp_r31->x14 + 1);
+#if TARGET_PC
+            if (temp_r31->x14 >= fe9_difficulties()) {
+                temp_r31->x14 = fe9_difficulties() - 1;
+            }
+#else
             if (temp_r31->x14 > 2) {
                 temp_r31->x14 = 2U;
             }
+#endif
             if (temp_r4_9 != temp_r31->x14) {
                 var_r26_3 = 1;
             }
@@ -1113,6 +1137,12 @@ void fn_801D3D3C(s8 *arg0) {
                 x = M2C_FIELD(temp_r31, s16 *, 0x346);
                 y = M2C_FIELD(temp_r31, s16 *, 0x348);
                 break;
+#if TARGET_PC
+            case 3:   /* Maniac */
+                x = M2C_FIELD(temp_r31, s16 *, 0x34A);
+                y = M2C_FIELD(temp_r31, s16 *, 0x34C);
+                break;
+#endif
             }
             fn_801D8D78(temp_r31->x52E, x, y, 0, 1);
             fn_801DE3BC(temp_r31->x330, temp_r31->x14);
@@ -1215,6 +1245,11 @@ void fn_801D3D3C(s8 *arg0) {
             }
             v = var_r3_4;
             break;
+#if TARGET_PC
+        case 3:
+            v = 2;
+            break;
+#endif
         }
         fn_801E1498(lbl_803682F0, temp_r31->x12, v, temp_r31->x19 != 0, arg0);
         }
@@ -2281,9 +2316,15 @@ void fn_801D3D3C(s8 *arg0) {
         }
         if (temp_r29 & 0x02000002) {
             temp_r31->x14 = (u8) (temp_r31->x14 + 1);
+#if TARGET_PC
+            if (temp_r31->x14 >= fe9_difficulties()) {
+                temp_r31->x14 = fe9_difficulties() - 1;
+            }
+#else
             if (temp_r31->x14 > 2) {
                 temp_r31->x14 = 2U;
             }
+#endif
             if (old != temp_r31->x14) {
                 var_r26_7 = 1;
             }
@@ -2307,6 +2348,12 @@ void fn_801D3D3C(s8 *arg0) {
                 x = M2C_FIELD(temp_r31, s16 *, 0x346);
                 y = M2C_FIELD(temp_r31, s16 *, 0x348);
                 break;
+#if TARGET_PC
+            case 3:   /* Maniac */
+                x = M2C_FIELD(temp_r31, s16 *, 0x34A);
+                y = M2C_FIELD(temp_r31, s16 *, 0x34C);
+                break;
+#endif
             }
             fn_801D8D78(temp_r31->x52E, x, y, 0, 1);
             fn_801DE3BC(temp_r31->x330, temp_r31->x14);

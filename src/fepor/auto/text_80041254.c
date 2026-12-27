@@ -583,6 +583,9 @@ extern u8 lbl_80367289;
 static inline s32 IsMode12(void) { return lbl_80367289 == 1 || lbl_80367289 == 2; }
 void fn_80041514(void *arg0, char *arg1)
 {
+#if TARGET_PC
+    void fe9_maniac_list(char *);
+#endif
     s64 OSGetTime(void);
     s32 strlen(char *);
     void strcpy(void *, char *);
@@ -721,6 +724,9 @@ void fn_80041514(void *arg0, char *arg1)
         }
         strcpy(lbl_802EFE20, arg1);
         strcat(lbl_802EFE20, lbl_8026A660 + 0x154);
+#if TARGET_PC
+        fe9_maniac_list((char *)lbl_802EFE20);   /* extras.cpp */
+#endif
         name = lbl_802EFE20;
         if (fn_8005C144(name) != 0x8000) {
             M2C_FIELD(arg0, s32 *, 0x28) = fn_8003FCCC(name);

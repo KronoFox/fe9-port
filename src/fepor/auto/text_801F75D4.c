@@ -326,6 +326,12 @@ void fn_801F7838(s32 arg0) {
     }
 }
 
+#if TARGET_PC
+u32 fe9_clear_flags(u32);   /* extras.cpp */
+#define CLEAR_FLAGS fe9_clear_flags(*(u16 *)(lbl_80331FB8+0x10))
+#else
+#define CLEAR_FLAGS *(u16 *)(lbl_80331FB8+0x10)
+#endif
 void fn_801F7880(void *arg0) {
 extern u8 lbl_80331FB8[];
 extern char lbl_80280D38[];
@@ -337,36 +343,36 @@ p=*(struct Panel **)((u8 *)arg0+0x30);
 memset(p,0,0x210);
 p->value=0xFF;
 n=0;
-if (*(u16 *)(lbl_80331FB8+0x10)&1) {
+if (CLEAR_FLAGS&1) {
 p->names[0]=lbl_80280D38+0x125;
 p->descs[0]=lbl_80280D38+0x264;
 p->ids[0]=0;n=1;
 }
-if (*(u16 *)(lbl_80331FB8+0x10)&2) {
+if (CLEAR_FLAGS&2) {
 p->names[n]=lbl_80280D38+306;
 p->descs[n]=lbl_80280D38+628;
 p->ids[n]=1;
 n++;
 }
-if (*(u16 *)(lbl_80331FB8+0x10)&4) {
+if (CLEAR_FLAGS&4) {
 p->names[n]=lbl_80280D38+319;
 p->descs[n]=lbl_80280D38+644;
 p->ids[n]=2;
 n++;
 }
-if ((*(u16 *)(lbl_80331FB8+0x10)&0x10)||(*(u16 *)(lbl_80331FB8+0x10)&0x20)) {
+if ((CLEAR_FLAGS&0x10)||(CLEAR_FLAGS&0x20)) {
 p->names[n]=lbl_80280D38+332;
 p->descs[n]=lbl_80280D38+660;
 p->ids[n]=3;
 n++;
 }
-if (*(u16 *)(lbl_80331FB8+0x10)&16) {
+if (CLEAR_FLAGS&16) {
 p->names[n]=lbl_80280D38+345;
 p->descs[n]=lbl_80280D38+676;
 p->ids[n]=4;
 n++;
 }
-if (*(u16 *)(lbl_80331FB8+0x10)&32) {
+if (CLEAR_FLAGS&32) {
 p->names[n]=lbl_80280D38+358;
 p->descs[n]=lbl_80280D38+692;
 p->ids[n]=5;

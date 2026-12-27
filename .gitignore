@@ -34,6 +34,11 @@ compile_commands.json
 /*.txt
 *.exe
 
+# play.cmd: saves, settings, mods
+/data/
+# the program's icon (port/CMakeLists.txt)
+/icon.ico
+
 # Game data: never commit disc images or anything extracted from them
 *.iso
 *.gcm

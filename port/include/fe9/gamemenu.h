@@ -13,8 +13,21 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
+
+/* RGBA pixels, not premultiplied */
+struct Fe9Img {
+    int w = 0, h = 0;
+    std::vector<uint8_t> px;
+    struct Big {   /* the same picture at twice the size, loaded when the menu is drawn that large */
+        std::string path;
+        std::once_flag once;
+        std::shared_ptr<Fe9Img> img;
+    };
+    std::shared_ptr<Big> big;
+};
 
 struct GRow {
     enum Kind {
@@ -72,6 +85,7 @@ void fe9_rows_controls(GRows& r);
 void fe9_rows_control_edit(GRows& r);   /* the inputs of the control chosen there */
 GRow fe9_input_control_row(const char* action);   /* a row of the page Controls, for another page */
 void fe9_checkpoint_key(int load);    /* checkpointmenu.cpp: a shortcut was pressed, 0 save, 1 load newest (any thread) */
+float fe9_mods_speed(void);          /* mods.cpp: how fast the game runs now, turbo and scene speed, 1 = normal */
 void fe9_gamemenu_notice(const std::string& text);   /* game thread: a line at the top of the picture for 3 s */
 void fe9_rows_saves(GRows& r);      /* savetransfer.cpp */
 void fe9_rows_updates(GRows& r);    /* update.cpp */
@@ -80,10 +94,18 @@ void fe9_saves_frame(int frame);     /* savetransfer.cpp: game thread, from fe9_
 bool fe9_mods_outdated(void);         /* mods.cpp: a mod built from the disc should be rebuilt */
 std::string fe9_input_binding_text(const char* action);   /* input.cpp: "V key or L1 / LB / L button" */
 std::string fe9_input_key_name(const char* action);       /* its first key, "" without one */
+std::string fe9_input_prompt(const char* action);         /* what a prompt names: a key, "Mouse Left", "" */
+const char* fe9_input_prompt_pad(const char* action);     /* ... on a controller: "south", "lb", "" */
+bool fe9_input_by_mouse(void);           /* input.cpp: the mouse did it last, not a key or a controller */
+const char* fe9_input_pad_style(void);   /* input.cpp: Xbox | PlayStation | Switch, the controller in use; "" without one */
+bool fe9_input_by_key(void);             /* input.cpp: the player's last input came from the keyboard or the mouse */
 
 /* replacement PNG for a texture key "tex1_..." in the enabled mods (mods.cpp), honouring the
    texture category switches; "" = none */
 std::string fe9_mods_find_texture(const std::string& key);
+/* the folder of the variant in use ("<mod>/Xbox"), "" while the mod is off, missing or has none */
+std::string fe9_mods_variant_dir(const char* mod);
+std::string fe9_mods_base_dir(const char* mod);   /* a built mod's folder, on or off; "" without it */
 
 /* screenshots with the menu (gx_aurora.cpp): the EFB read-back has no Dear ImGui layer, so the
    menu's draw commands of the captured frame are kept and painted onto the picture on the CPU */
@@ -112,6 +134,7 @@ void fe9_gamemenu_frame(int drawUi);    /* game thread, from fe9_mods_frame (inp
 uint32_t fe9_gamemenu_pad_actions(void);   /* menu pad bits: up down left right confirm cancel */
 void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items, int n, int sel, const char* note,
                          const char* help, const char* confirm);   /* a list in the menu's style (rewind) */
+int fe9_gamemenu_window_mouse(int n, int* sel);   /* after picker / cards with n entries: 1 confirm, 2 back */
 void fe9_gamemenu_select(const char* label);   /* the next frame selects the row with this label (a string literal) */
 void fe9_gamemenu_opened(int how);      /* the menu is being opened (0 key/pad, 1 map menu entry) */
 int fe9_gamemenu_classic(void);         /* 1: the Dear ImGui window (Advanced View) instead */

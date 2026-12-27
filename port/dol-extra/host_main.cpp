@@ -20,6 +20,8 @@
  *                                       compiled with -Dmain=fe9_game_main)
  * Every step is logged to stderr ("fe9-boot: ..."). Unimplemented functions are generated
  * stubs that report their name and abort (FE9_STUB_CONTINUE=1: log once and return 0).
+ * Mods (docs/port/MODDING.md): --new-mod NAME writes a mod folder with the game's data to edit,
+ * --check-mods applies the mods that are on and prints what is wrong with them (exit code 1).
  * Diagnostics: FE9_SKIP_INIT=1 skips __init_cpp, FE9_TRACE_INIT=1 prints each initialiser.
  */
 #include <stdio.h>
@@ -32,6 +34,8 @@
 #include <sys/personality.h>
 #endif
 
+#include "fe9/codemod.h"
+#include "fe9/datamod.h"
 #include "fe9/host.h"
 #include "fe9/update.h"
 
@@ -57,6 +61,7 @@ int fe9_game_main(void);
 int fe9_gfx_init(int argc, char** argv);   /* gx_aurora.cpp / weak default in os_dol.cpp */
 void fe9_os_dump(void);
 const char* fe9_app_setup(int argc, char** argv);   /* app_mac.cpp */
+void fe9_app_own_build(void);
 void fe9_host_reserve(void);                        /* os_min.cpp (Windows) */
 void fe9_data_from_disc(const char* files);          /* dol_data.cpp */
 /* the pages before the game (setup.cpp, gx_aurora.cpp / weak defaults in os_dol.cpp) */
@@ -65,6 +70,8 @@ const char* fe9_setup_disc(void);
 void fe9_setup_mods(void);
 void fe9_gfx_setup_window(void);
 void fe9_gfx_game_window(void);
+void DVDInit(void);
+void fe9_dvd_check_only(void);
 }
 
 /* ASan (host_build.sh --sanitize): same-named globals of several game files are merged on
@@ -190,6 +197,22 @@ extern "C" int fe9_crash_dialog_main(int argc, char** argv);   /* crashreport.cp
 
 extern "C" const char* fe9_version(void) { return FE9_VERSION; }
 
+/* --new-mod NAME, --check-mods */
+static int modTool(const char* newMod) {
+    if (newMod) {
+        std::string error;
+        const std::string dir = fe9_mods_create(newMod, fe9_dvd_read_original, &error);
+        printf("%s\n", dir.empty() ? error.c_str() : dir.c_str());
+        return dir.empty();
+    }
+    fe9_dvd_check_only();
+    DVDInit();
+    fe9_codemods_load();
+    for (const std::string& p : fe9_mods_problems()) printf("%s\n", p.c_str());
+    if (fe9_mods_problems().empty()) printf("%zu mod(s), no problems\n", fe9_mods_enabled().size());
+    return !fe9_mods_problems().empty();
+}
+
 int main(int argc, char** argv) {
     /* the updater's trial start of a downloaded version (tools/mods/app_update.py) */
     if (argc > 1 && !strcmp(argv[1], "--fe9-version")) {
@@ -213,10 +236,14 @@ int main(int argc, char** argv) {
         }
     }
 #endif
+    const char* newMod = argc > 2 && !strcmp(argv[1], "--new-mod") ? argv[2] : nullptr;
+    const bool tool = newMod || (argc > 1 && !strcmp(argv[1], "--check-mods"));
+    if (tool) argc -= newMod ? 2 : 1, argv += newMod ? 2 : 1;   /* what follows is the disc */
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
 #ifdef _WIN32
     fe9_host_reserve();            /* the game's fixed addresses, before a dialog loads DLLs there */
+    fe9_app_own_build();
 #endif
     fe9_update_boot();             /* back to the old version when a new one did not start */
     const char* files = fe9_app_setup(argc, argv);
@@ -224,7 +251,7 @@ int main(int argc, char** argv) {
     fprintf(stderr, "fe9-boot: host init (window, static data)\n");
     fe9_host_init();
     /* first start: the disc and the mods are chosen in the window before the game starts */
-    const bool setup = fe9_setup_needed(files == nullptr);
+    const bool setup = !tool && fe9_setup_needed(files == nullptr);
     if (setup) {
         fe9_gfx_setup_window();
         fe9_gfx_init(argc, argv);
@@ -237,6 +264,11 @@ int main(int argc, char** argv) {
     fe9_data_from_disc(files);     /* the game's static data from the player's main.dol */
     fe9_set_files_root(files);
     fprintf(stderr, "fe9-boot: window at %#lx, files from %s\n", (unsigned long)fe9_win, files);
+    if (tool) {
+        const int r = modTool(newMod);
+        fflush(NULL);
+        _exit(r);
+    }
     if (setup) {
         fe9_setup_mods();
         fe9_gfx_game_window();
@@ -244,6 +276,7 @@ int main(int argc, char** argv) {
     pthread_t w;
     pthread_create(&w, NULL, watchThread, NULL);
     if (!setup) fe9_gfx_init(argc, argv);   /* P4: window + GX (gx_aurora.cpp, FE9_GFX=metal); no-op otherwise */
+    fe9_codemods_load();
     fe9_os_run_main(bootThread);   /* never returns */
     return 0;
 }

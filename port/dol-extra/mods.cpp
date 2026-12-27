@@ -38,10 +38,14 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "fe9/datamod.h"
+#include "fe9/encounter.h"
 #include "fe9/gamemenu.h"
 #include "fe9/update.h"
 #include "fe9/hdpack.h"
+#include "fe9/keyicons.h"
 #include "fe9/mods.h"
+#include "fe9/setup.h"
 
 void fe9_modbuild_frame(int frame);   /* modbuild.cpp */
 int fe9_modbuild_open(void);
@@ -84,6 +88,7 @@ std::atomic<bool> gRewindOpen{false};   /* rewind overlay (rewind.cpp points) */
 std::atomic<bool> gRewindWant{false};   /* open request from the input thread */
 std::atomic<bool> gDirty{false};
 std::atomic<int> gDangerToggles{0};     /* the danger-zone key (input thread -> game thread) */
+std::atomic<int> gHintsToggles{0};      /* the key for the button hints, likewise */
 std::string gModsRoot;
 const char kHdFolderMod[] = "hd-folder";   /* settings.ini mods.hd_folder (modbuild.cpp) */
 
@@ -141,10 +146,12 @@ void readModIni(Mod& m) {
             }
     }
 }
-/* the variant the settings ask for (first one by default) */
+/* the variant the settings ask for; "auto", the default: the first one, for the button icons the one
+   of the controller in use, or the keys (keyicons.cpp) */
 std::string wantVariant(const Mod& m) {
     if (m.variants.empty()) return "";
-    std::string v = fe9_setting_str(("mods." + m.id + ".variant").c_str(), m.variants[0].c_str());
+    std::string v = fe9_setting_str(("mods." + m.id + ".variant").c_str(), "auto");
+    if (v == "auto" && m.id == "button-icons") v = fe9_input_by_key() ? "Keyboard" : fe9_input_pad_style();
     for (auto& x : m.variants)
         if (x == v) return v;
     return m.variants[0];
@@ -271,6 +278,8 @@ void applyGraphics() {
         if (gAppliedRes >= 0 || r) fprintf(stderr, "fe9-mods: internal resolution %s\n", kResNames[r]);
         gAppliedRes = r;
     }
+    const char* crt = fe9_setting_str("graphics.crt", "off");
+    aurora_set_crt(!strcmp(crt, "flat") ? 1 : !strcmp(crt, "curved") ? 2 : 0);
     /* turbo and fast scenes run with vsync off (it would cap them at the display rate) */
     static const bool window = getenv("FE9_GFX") && !strcmp(getenv("FE9_GFX"), "metal");
     int v = window && fe9_setting_bool("graphics.vsync", 1) && !fe9_input_turbo() && gSceneFactor <= 1.f ? 1 : 0;
@@ -332,6 +341,9 @@ void graphicsMenu() {
     if ((fe9_setting_int("graphics.msaa", 1) >= 4 ? 4 : 1) != gStartMsaa || fe9_setting_int("graphics.anisotropy", 16) != gStartAniso)
         ImGui::TextColored(ImVec4(1.f, 0.8f, 0.3f, 1.f), "Anti-aliasing / texture filter take effect after a restart");
     onOff("VSync (prevents tearing; off while turbo runs)", "graphics.vsync", nullptr, 1);
+    static const char* kCrV[] = {"off", "flat", "curved"};
+    static const char* kCrN[] = {"Off", "Flat monitor", "Curved TV"};
+    radioRow("CRT filter", "graphics.crt", kCrV, kCrN, 3);
 }
 
 /* the menus' line about the HD texture folder: why the folder chosen last was not taken, else what
@@ -367,14 +379,16 @@ void texturesMenu() {
     /* button-icons mod: Original / one of its variants (textures/<variant>/ folders) */
     for (Mod& m : gMods) {
         if (m.id != "button-icons" || m.variants.empty()) continue;
-        std::string cur = modOn(m) ? fe9_setting_str("mods.button-icons.variant", m.variants[0].c_str()) : "";
+        std::string cur = modOn(m) ? fe9_setting_str("mods.button-icons.variant", "auto") : "";
         ImGui::TextUnformatted("Button icons");
         ImGui::SameLine(220);
         ImGui::PushID("bi");
         if (ImGui::RadioButton("GameCube", cur.empty())) fe9_setting_set("mods.button-icons", "off"), gDirty = true;
-        for (auto& v : m.variants) {
+        std::vector<std::string> sets = m.variants;
+        sets.insert(sets.begin(), "auto");
+        for (auto& v : sets) {
             ImGui::SameLine();
-            if (ImGui::RadioButton(v.c_str(), cur == v)) {
+            if (ImGui::RadioButton(v == "auto" ? "Automatic" : v.c_str(), cur == v)) {
                 fe9_setting_set("mods.button-icons", "on");
                 fe9_setting_set("mods.button-icons.variant", v.c_str());
                 gDirty = true;
@@ -458,6 +472,11 @@ void textMenu() {
 void tempoMenu() {
     fe9_input_speed_menu();
     ImGui::Separator();
+    static const char* kHoldV[] = {"1", "2", "3", "4"};
+    static const char* kHoldN[] = {"Off", "2x", "3x", "4x"};
+    radioRow("Hold A in battle", "speed.hold", kHoldV, kHoldN, 4, nullptr, 190.f, "3");
+    onOff("X pauses battle", "speed.pause", nullptr, 1);
+    onOff("Battle speed display", "speed.display", nullptr, 1);
     static const char* kF4V[] = {"1", "1.5", "2", "3"};
     static const char* kF4N[] = {"1x", "1.5x", "2x", "3x"};
     radioRow("Battle scenes", "speed.battle", kF4V, kF4N, 4);
@@ -574,6 +593,7 @@ void rewindOverlay(bool ui) {   /* the logic every frame, the window only with D
     std::string help = std::string(fe9_rewind_is_start(sel) ? "Return to the start of this turn." : "Return to just after this action.") + "\n" +
                        (left >= 99 ? "Unlimited uses." : left == 1 ? "1 use left this chapter." : std::to_string(left) + " uses left this chapter.");
     fe9_gamemenu_picker(ui, "Rewind", items.data(), n - 1, sel, note.c_str(), help.c_str(), "Rewind");
+    if (int m = fe9_gamemenu_window_mouse(n - 1, &sel)) (m == 1 ? ok : cancel) = true;
     if (ok) {
         fe9_rewind_request(sel);
         gRewindOpen = false;
@@ -631,6 +651,7 @@ void restartOverlay(bool ui) {
                      : over ? "Play this chapter again from there. Your save files stay as they are."
                             : "Everything since then in this chapter is lost. Your save files stay as they are.";
     fe9_gamemenu_picker(ui, "Restart Chapter", items.data(), count, sel, nullptr, help, sel >= n ? "Confirm" : "Restart");
+    if (int m = fe9_gamemenu_window_mouse(count, &sel)) (m == 1 ? ok : cancel) = true;
     if (ok && sel < n) {
         fe9_restart_request(k[sel]);
         gRestartOpen = false;
@@ -741,9 +762,9 @@ void crashBadge() {
     dl->AddText(ImGui::GetFont(), fs, p, IM_COL32(255, 210, 160, 255), b);
 }
 
-/* top right: turbo as a fast-forward symbol */
+/* top right: turbo as a fast-forward symbol (a fight shows its speed itself: gamemenu.cpp battleBar) */
 void badge() {
-    if (!fe9_input_turbo()) return;
+    if (!fe9_input_turbo() || fe9_encounter_on()) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImGuiIO& io = ImGui::GetIO();
     float fs = io.DisplaySize.y * 0.03f;
@@ -836,6 +857,9 @@ void fe9_mods_frame(int frame) {
         fprintf(stderr, "fe9-mods: imgui %s\n", ui ? "frame active" : ImGui::GetCurrentContext() ? "no frame" : "no context");
         rep = true;
     }
+    static const char* device = "";   /* the button icons follow it */
+    if (const char* now = fe9_input_by_key() ? "keys" : fe9_input_pad_style(); now != device) device = now, gDirty = true;
+    fe9_keyicons_frame();
     fe9_update_frame(frame);  /* update.cpp: confirms a new version, installs a downloaded one */
     fe9_saves_frame(frame);   /* savetransfer.cpp: export / import between frames */
     fe9_checkpoint_files_frame(frame);
@@ -869,6 +893,16 @@ void fe9_mods_frame(int frame) {
         fe9_sound(on ? "SFX_SYS_SELECT1" : "SFX_SYS_CANCEL1");
         fprintf(stderr, "fe9-mods: danger zone %s (key)\n", on ? "on" : "off");
     }
+    if (int n = gHintsToggles.exchange(0); n & 1) {   /* off, and back to what was shown */
+        static std::string shown = "all";
+        const std::string now = fe9_setting_str("input.hints", "all");
+        const bool on = now == "off";
+        if (!on) shown = now;
+        fe9_setting_set("input.hints", on ? shown.c_str() : "off");
+        fe9_sound(on ? "SFX_SYS_SELECT1" : "SFX_SYS_CANCEL1");
+        fe9_gamemenu_notice(on ? "Button hints on" : "Button hints off: " + fe9_input_prompt("hints") + " brings them back");
+        fprintf(stderr, "fe9-mods: button hints %s (key)\n", on ? shown.c_str() : "off");
+    }
     if (gDirty.exchange(false)) apply();
 }
 
@@ -900,9 +934,11 @@ int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || gRes
    window opened the mod menu's main page under it, which took its A / B (B "closed" the menu by
    toggling it, i.e. opened it) */
 int fe9_mods_settings_open(void) { return gMenu.load(); }
-/* the game-styled menu is up (not the rewind window, not the Advanced View): the mouse goes to it
+/* the lists drawn by gamemenu.cpp's picker / cards */
+int fe9_mods_window_open(void) { return gRewindOpen.load() || gRestartOpen.load() || fe9_mods_checkpoint_list_open(); }
+/* the game-styled menu (not the Advanced View) or one of these lists is up: the mouse goes to it
    (mouse.cpp fe9_mouse_take_menu, gamemenu.cpp) */
-int fe9_mods_gamemenu_mouse(void) { return gMenu.load() && !gRewindOpen.load() && !gRestartOpen.load() && !fe9_mods_checkpoint_list_open() && !fe9_gamemenu_classic(); }
+int fe9_mods_gamemenu_mouse(void) { return fe9_mods_window_open() || (gMenu.load() && !fe9_gamemenu_classic()); }
 /* game thread: the map menu's "Mod Settings" entry (rewind.cpp) */
 void fe9_mods_menu_from_game(void) {
     if (gMenu.load()) return;
@@ -935,6 +971,9 @@ void fe9_mods_flip_textures(void) { gFlipRequests++; }
 void fe9_mods_danger_key(void) {
     if (!fe9_mods_menu_open()) gDangerToggles++;
 }
+void fe9_mods_hints_key(void) {
+    if (!fe9_mods_menu_open()) gHintsToggles++;
+}
 
 /* gx_aurora.cpp, before aurora_initialize */
 void fe9_mods_gfx_config(void* c) {
@@ -955,6 +994,19 @@ void fe9_mods_gfx_config(void* c) {
 
 /* replacement PNG for a texture key in the enabled mods, highest priority first; only categories
    set to HD count (mods with "categories = ignore" always count) */
+float fe9_mods_speed(void) {
+    return std::max(gSceneFactor, fe9_input_turbo() ? fe9_setting_float("speed.turbo_factor", 3.f) : 1.f);
+}
+std::string fe9_mods_variant_dir(const char* mod) {
+    for (const Mod& m : gMods)
+        if (m.id == mod && modOn(m) && !m.variant.empty()) return (m.base / m.variant).string();
+    return "";
+}
+std::string fe9_mods_base_dir(const char* mod) {
+    for (const Mod& m : gMods)
+        if (m.id == mod) return m.base.string();
+    return "";
+}
 std::string fe9_mods_find_texture(const std::string& key) {
     std::vector<const Mod*> order;
     for (const Mod& m : gMods)
@@ -984,6 +1036,8 @@ void fe9_rows_graphics(GRows& r) {
     r.push_back(grow_toggle("Side pattern", "graphics.side_pattern",
                             "16:9 only: an ornament beside painted pictures (talks, maps, places). Off: black.", 1));
     r.back().enabled = !strcmp(fe9_aspect(), "16:9");
+    r.push_back(grow_choice("CRT filter", "graphics.crt", {"off", "flat", "curved"}, {"Off", "Flat monitor", "Curved TV"},
+                            "The picture as on a tube screen. This menu stays sharp.", "off"));
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
                             "Smooths the edges of 3D models. After a restart.", "1"));
     r.push_back(grow_choice("Texture filter", "graphics.anisotropy", {"16", "4", "1"}, {"16x aniso.", "4x aniso.", "Bilinear"},
@@ -1019,13 +1073,14 @@ void fe9_rows_textures(GRows& r) {
         GRow b;
         b.kind = GRow::Choice;
         b.label = "Button icons";
-        b.names = {"GameCube"};
+        b.names = {"GameCube", "Automatic"};
         for (auto& v : m.variants) b.names.push_back(v);
-        std::string cur = modOn(m) ? fe9_setting_str("mods.button-icons.variant", m.variants[0].c_str()) : "";
-        b.cur = 0;
-        for (size_t i = 0; i < m.variants.size(); i++)
-            if (m.variants[i] == cur) b.cur = (int)i + 1;
+        std::string cur = modOn(m) ? fe9_setting_str("mods.button-icons.variant", "auto") : "";
         std::vector<std::string> vars = m.variants;
+        vars.insert(vars.begin(), "auto");
+        b.cur = 0;
+        for (size_t i = 0; i < vars.size(); i++)
+            if (vars[i] == cur) b.cur = (int)i + 1;
         b.set = [vars](int i) {
             if (i == 0) fe9_setting_set("mods.button-icons", "off");
             else {
@@ -1034,7 +1089,7 @@ void fe9_rows_textures(GRows& r) {
             }
             fe9_mods_settings_changed();
         };
-        b.help = "The button glyphs of the help bars: the GameCube's or your controller's.";
+        b.help = "The buttons in the help texts. Automatic: your keys, or the buttons of the controller in use.";
         r.push_back(b);
     }
     for (Mod& m : gMods) {
@@ -1053,6 +1108,10 @@ bool fe9_mods_outdated(void) {
    below their switch), a build entry only for what is missing, the folder itself */
 void fe9_rows_mods(GRows& r) {
     std::error_code ec;
+    /* what the text patches and the code of a mod did not get (datamod.cpp, codemod.cpp) */
+    const std::vector<std::string>& problems = fe9_mods_problems();
+    for (size_t i = 0; i < problems.size() && i < 3; i++) r.push_back(grow_info(problems[i], true));
+    if (problems.size() > 3) r.push_back(grow_info(std::to_string(problems.size() - 3) + " more problems: fe9.log", true));
     auto have = [&](const char* id) { return fs::is_directory(fs::path(gModsRoot) / id, ec); };
     bool battle = false;
     for (const Mod& m : gMods) battle |= m.id == "battle-models";
@@ -1145,6 +1204,13 @@ void fe9_rows_mods(GRows& r) {
     if (!note.empty()) set.help = note + (haveHd ? std::string(" Now: ") + hd : "");
     r.push_back(set);
     if (bad) r.push_back(grow_info("The chosen folder is no HD texture pack for this game.", true));
+    r.push_back(grow_action("New Mod", [] {
+        std::string name = "My Mod", why;
+        for (int n = 2; fs::exists(fs::path(fe9_mods_root()) / name); n++) name = "My Mod " + std::to_string(n);
+        const std::string dir = fe9_mods_create(name, fe9_dvd_read_original, &why);
+        if (dir.empty()) fe9_gamemenu_notice(why);
+        else fe9_reveal_folder(dir);
+    }, "A new mod with every character, class, item and text of the game as text files to change. Changes count after a restart."));
     r.push_back(grow_action("Show Mod Folder in " FE9_FILE_MANAGER, [] { fe9_reveal_folder(gModsRoot); },
                             "Put your own mods here, one folder each. " + gModsRoot));
 }

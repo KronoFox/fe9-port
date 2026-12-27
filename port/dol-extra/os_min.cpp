@@ -872,12 +872,12 @@ void* fe9_alloc(size_t size, size_t align) {
 
 /* host functions the port puts into game tables (mods: a map menu entry's vtable), under odd
    addresses inside .text that no game function has */
-static struct { uint32_t wii; void* fn; } sExtraFn[32];
+static struct { uint32_t wii; void* fn; } sExtraFn[256];
 static int sExtraFnN;
 uint32_t fe9_fn_register(void* fn) {
     for (int i = 0; i < sExtraFnN; i++)
         if (sExtraFn[i].fn == fn) return sExtraFn[i].wii;
-    if (sExtraFnN == 32) abort();
+    if (sExtraFnN == 256) abort();
     uint32_t wii = 0x80003101u + 4u * (uint32_t)sExtraFnN;
     sExtraFn[sExtraFnN++] = {wii, fn};
     return wii;

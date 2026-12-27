@@ -33,7 +33,7 @@ function Invoke-Step($what, [scriptblock]$cmd) {
 # which C file holds a non-exact function (host_link.py, win64_abi.py); without it they pick others
 Invoke-Step 'C coverage' { & $Python -I tools/c_coverage.py }
 if (-not $SkipTu) {
-    Invoke-Step 'host TUs' { & $Python -I tools/port/host_tu.py check -j $Jobs }
+    Invoke-Step 'host TUs' { & $Python -I tools/port/host_tu.py check --changed -j $Jobs }
 }
 Invoke-Step 'source list' { & $Python -I tools/port/host_sources.py --out "$B/sources.cmake" -j $Jobs }
 

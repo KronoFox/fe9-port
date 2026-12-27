@@ -593,6 +593,9 @@ static int chooseFiles(const char* prompt, const char* what, const char* exts, b
 int fe9_choose_save_file(const char* prompt, char* out, int n) {
     return chooseFiles(prompt ? prompt : "Choose a save", "GameCube saves", "gci raw gcp", false, out, n);
 }
+int fe9_choose_disc(const char* prompt, char* out, int n) {
+    return chooseFiles(prompt, "GameCube disc images", "iso gcm ciso gcz rvz wia", false, out, n);
+}
 int fe9_choose_checkpoint_files(const char* prompt, char* out, int n) {
     return chooseFiles(prompt ? prompt : "Choose checkpoints", "Checkpoints", "checkpoint", true, out, n);
 }
@@ -661,6 +664,22 @@ int fe9_setting_bool(const char* key, int def) {
     return def;
 }
 
+
+#if defined(_WIN32)
+/* build/port-gfx/fe9_host.exe of a checkout started by itself (shortcut, taskbar, double click): as
+   play.cmd does, with the checkout's data folder and disc. Not from a terminal or in scripted runs. */
+void fe9_app_own_build(void) {
+    const char* e = getenv("FE9_USER_DIR");
+    const std::string exe = exePath(), tail = "/build/port-gfx/fe9_host.exe";
+    if (!fe9_app_mode() || automated() || (e && *e) || exe.size() <= tail.size()) return;
+    const std::string root = exe.substr(0, exe.size() - tail.size()), disc = root + "/orig/GFEE01/files";
+    if (_stricmp(exe.c_str() + root.size(), tail.c_str()) || !isDir(disc)) return;
+    mkdirs(root + "/data");
+    setenv("FE9_USER_DIR", (root + "/data").c_str(), 1);
+    setenv("FE9_DISC", disc.c_str(), 0);
+    if (_chdir(root.c_str())) perror(root.c_str());
+}
+#endif
 
 /* the files root for fe9_set_files_root (see the header); NULL = none yet, the setup page asks */
 const char* fe9_app_setup(int argc, char** argv) {

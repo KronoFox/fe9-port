@@ -1241,6 +1241,9 @@ void fn_801E3400(u8 *arg0, u8 arg1)
     u8 v;
 
     switch (lbl_80330708[0xa6]) {
+#if TARGET_PC
+    case 2:   /* Maniac (extras.cpp) counts as Difficult; the American game has no flag for it */
+#endif
     case 1:
         *(u16 *)(arg0 + 0x10) |= 4;
     case 0:
@@ -1248,8 +1251,10 @@ void fn_801E3400(u8 *arg0, u8 arg1)
     case 3:
         *(u16 *)(arg0 + 0x10) |= 1;
         break;
+#if !TARGET_PC
     case 2:
         break;
+#endif
     }
 
     for (i = 0; i < 30; i++) {

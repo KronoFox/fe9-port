@@ -344,6 +344,7 @@ extern "C" void fn_80024D74(s32 unused, void *arg1);
 extern "C" int fe9_mouse_menu_local(int x, int y, float *lx, float *ly);
 extern "C" void fe9_mouse_menu_entry(int i, int x, int y, int rowH, int w, int hit);
 extern "C" void fe9_mouse_menu_miss(void);
+extern "C" void fe9_menu_unscale(const void *menu, float *x, float *y);
 #endif
 extern "C" void fn_80024DE4(s32 unused, void *arg1) {
     void *fn_8000B908(u8);
@@ -430,6 +431,7 @@ extern "C" void fn_80024DE4(s32 unused, void *arg1) {
         f32 lx, ly;
         int r = fe9_mouse_menu_local(*(s16 *)((u8 *)arg1 + 0x30) + fe9_wide_menu_shift(arg1), *(s16 *)((u8 *)arg1 + 0x32), &lx, &ly);
         if (r) {
+            fe9_menu_unscale(arg1, &lx, &ly);
             int n = *(s8 *)((u8 *)arg1 + 0x60), hit = -1, i;
             int rowH = (*(Ctl **)((u8 *)arg1 + 0x3C))->v20();
             int w = *(s16 *)((u8 *)arg1 + 0x34);

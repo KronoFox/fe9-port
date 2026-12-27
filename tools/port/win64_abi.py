@@ -59,7 +59,7 @@ expressions do not see.
       `CLANG -fsyntax-only` with the game's flags on every copy.
 host_sources.py calls apply_win64_abi() when it builds for Windows (win32 or FE9_TARGET_OS=windows).
 """
-import argparse, hashlib, json, os, re, sys
+import argparse, hashlib, json, os, pickle, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -435,10 +435,25 @@ class Text:
 
     def __init__(self, text):
         self.text = text
-        c = strip_comments(text)
-        self.act = active_lines(c)
-        self.clean = mask(c, self.act)
-        self._pairs = None
+        self.key = hashlib.sha1(text.encode('utf-8', 'surrogatepass')).hexdigest()
+        self._act = self._clean = self._pairs = None
+
+    def _parse(self):
+        c = strip_comments(self.text)
+        self._act = active_lines(c)
+        self._clean = mask(c, self._act)
+
+    @property
+    def act(self):
+        if self._act is None:
+            self._parse()
+        return self._act
+
+    @property
+    def clean(self):
+        if self._clean is None:
+            self._parse()
+        return self._clean
 
     def pairs(self):
         if self._pairs is None:
@@ -450,6 +465,39 @@ class Text:
         return scope_at(self.pairs(), pos)
 
 
+class Memo:
+    """what earlier runs found out, by content: a build after a change of one file reads the others'
+    results from <out dir>/win64_abi/cache.pkl. A change of this script starts anew."""
+    old, new, path = {}, {}, None
+
+    @classmethod
+    def load(cls, path):
+        cls.path, cls.old, cls.new = path, {}, {}
+        cls.tool = hashlib.sha1(open(os.path.abspath(__file__), 'rb').read()).hexdigest()
+        try:
+            with open(path, 'rb') as f:
+                tool, data = pickle.load(f)
+            if tool == cls.tool:
+                cls.old = data
+        except (OSError, EOFError, ValueError, TypeError, pickle.UnpicklingError):
+            pass
+
+    @classmethod
+    def get(cls, key, make):
+        if key in cls.new:
+            return cls.new[key]
+        v = cls.old[key] if key in cls.old else make()
+        cls.new[key] = v
+        return v
+
+    @classmethod
+    def save(cls):
+        tmp = cls.path + '.tmp'
+        with open(tmp, 'wb') as f:
+            pickle.dump((cls.tool, cls.new), f, protocol=4)
+        os.replace(tmp, cls.path)
+
+
 def macro_bodies(text):
     """the bodies of the file's #define directives (continuations joined), comments stripped"""
     c = strip_comments(text).replace('\\\n', ' ')
@@ -458,6 +506,10 @@ def macro_bodies(text):
 
 def definitions(t, with_static=False):
     """{sym: (ret, args)} of the active definitions in a Text (static ones only with_static)"""
+    return Memo.get(('defs', t.key, with_static), lambda: _definitions(t, with_static))
+
+
+def _definitions(t, with_static):
     out = {}
     for m in _DEF_RE.finditer(t.clean):
         if not valid_ret(m.group('ret')):
@@ -875,6 +927,7 @@ def apply_win64_abi(root, entries, out_dir, write=True):
     -> (path_map {compiled path: copy}, opts {compiled path: its new option list},
         include dirs of the header copies, stats)"""
     abi = os.path.join(out_dir, 'win64_abi')
+    Memo.load(os.path.join(abi, 'cache.pkl'))
     texts = {}
     for rel, path, _o in entries:
         texts[path] = Text(open(path, encoding='utf-8', errors='replace').read())
@@ -993,18 +1046,34 @@ def apply_win64_abi(root, entries, out_dir, write=True):
 
     # 2. the selected files
     path_map, extra = {}, {}
+
+    def known(t):
+        """the definitions of what the file declares: only a change of one of these changes its copy"""
+        syms = Memo.get(('declared', t.key), lambda: sorted({base_sym(m.group('sym')) for m in declarations(t)}))
+        return hashlib.sha1(repr([(s, canon.get(s)) for s in syms]).encode()).hexdigest()
+
+    def rewritten(t, path, rel):
+        """(new text or None when nothing changes, count, [(symbol, case)], report lines)"""
+        at = len(report)
+        own = set(definitions(t, with_static=True))
+        new, n, pl = t.text, 0, {}
+        if _ANY_DECL_HINT.search(t.text):
+            pl = plans_of(t, own, rel or path)
+            if pl:
+                new, n = rewrite(t.text, t, path, pl, own, report, rel or path)
+        lines = report[at:]
+        del report[at:]
+        return new if n else None, n, [(s, c) for s, (c, _m) in pl.items()], lines
     for rel, path, opts in entries:
         t = texts[path]
         text = t.text
         own = set(definitions(t, with_static=True))
         need_def = sorted(own & hdr_syms)
-        new, n = text, 0
-        if _ANY_DECL_HINT.search(text):
-            pl = plans_of(t, own, rel or path)
-            if pl:
-                new, n = rewrite(text, t, path, pl, own, report, rel or path)
-                for s, (c, _m) in pl.items():
-                    stats['fns'][c].add(base_sym(s))
+        new, n, cases, lines = Memo.get(('file', t.key, path, rel, known(t)), lambda: rewritten(t, path, rel))
+        new = text if new is None else new
+        report.extend(lines)
+        for s, c in cases:
+            stats['fns'][c].add(base_sym(s))
         # options: each include root with header copies gets its mirror right in front of it
         nopts = []
         for o in opts:
@@ -1033,6 +1102,7 @@ def apply_win64_abi(root, entries, out_dir, write=True):
             stats['skip'] += 1
     if write:
         os.makedirs(abi, exist_ok=True)
+        Memo.save()
         with open(os.path.join(abi, 'report.tsv'), 'w', encoding='utf-8', newline='\n') as f:
             f.write('# file\tline\tfunction\tcase\tdeclaration / reason\tmacro\n')
             for r in report:

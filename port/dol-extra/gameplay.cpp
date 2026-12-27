@@ -9,6 +9,7 @@
    speed.battle = 1 | 1.5 | 2 | 3      1          clock factor while the 3D battle (E_KiriEnt) runs
    speed.enemy = 1 | 2 | 3 | 5         1          ... for another army's whole phase
    speed.windows = 1 | 1.5 | 2 | 2.5 | 3  1          ... while the EXP bar / level-up window runs
+   speed.hold, speed.pause                    a fight or a staff: encounter.cpp
    battle.anims = game | on | map      game       Attack Animations forced On (3D) or Off (map
                                                   animation), fn_801A5008 / fn_801A5268
    text.instant = off | on             off        Message Speed reported as Max (whole pages, no
@@ -17,9 +18,9 @@
    text.skip_read = off | on           off        a conversation whose text was shown before
                                                   skips itself as if B was pressed (fn_80120CFC);
                                                   read set in <user dir>/read_text.bin
-   map.danger_zone = off | on          off        every enemy counts as marked (fn_8001F140)
-   map.danger_color = yellow | green | pink | white | original   colour of marked areas while
-                                                  the zone is on (fn_80049E24)
+   map.danger_zone = off | on          off        the reach of every enemy, a layer under the
+                                                  marked ones (fn_8001F140, fn_80049E24)
+   map.danger_color = yellow | green | pink | white | original   colour of that layer
    rules.levelups = original | fixed | max        level-up gains (fn_80034130; caps stay)
    speed.map, speed.enemy_button, battle.anims and text.skip_read are no longer read (removed
    from the menu).
@@ -39,6 +40,9 @@
 #include <unordered_set>
 
 #include "fe9/endian.h"
+#include "fe9/codemod.h"
+#include "fe9/encounter.h"
+#include "fe9/extras.h"
 #include "fe9/mods.h"
 
 extern "C" {
@@ -46,6 +50,7 @@ const char* fe9_user_dir(void);                         /* app_mac.cpp */
 __attribute__((weak)) void fe9_input_set_movie(int on);
 extern uint8_t lbl_80330708[];                          /* game state: +0x11 phase side */
 extern uint8_t lbl_802CA518[];                          /* map grids */
+extern uint64_t lbl_80367128;                           /* time of this step, set by fn_80006754 */
 extern uint8_t lbl_80284E78[], lbl_80284668[], lbl_80297AC8[], lbl_80297984[], lbl_8028FE50[], lbl_8028C678[];
 void* fn_8000C0C0(void* script);                        /* first proc running this script */
 void fn_8002297C(void* map);                            /* rebuild unit layers + marked area */
@@ -199,6 +204,8 @@ float fe9_gameplay_frame(void) {
     fe9_rewind_frame();
     fe9_restart_frame();
     fe9_checkpoint_frame();
+    fe9_codemods_frame();
+    fe9_extras_frame();
     const Cfg& c = gCfg;
     if (!first && c.danger != dangerBefore) gDangerDirty = true;   /* redrawn on the free cursor */
     /* E_ movie player (fn_800A6114): the picture follows the sound, which is always at normal
@@ -218,7 +225,8 @@ float fe9_gameplay_frame(void) {
         else if (windows) f = c.windows;
         if (gEnemyPhase && c.enemy > f) f = c.enemy;
     }
-    return f;
+    if (fe9_encounter_paused()) return 1.f;
+    return std::max(f, fe9_encounter_factor());
 }
 
 /* free map cursor of the player phase (fn_800291D8, every frame it runs) */
@@ -259,7 +267,13 @@ float fe9_idle_anim_rate(int motion) { return motion == 0 || motion == 8 ? gIdle
 /* Once per step of the game's main loop, not per picture: when a picture is late the game runs a
    step without drawing (fn_8006DFD8 sets bit 2 of lbl_803682A4), so a slow machine in turbo has
    more steps than pictures, and the decoration moves in every step. */
-void fe9_game_frame(void) { idleRate(); }
+void fe9_game_frame(void) {
+    if (const long long paused = fe9_encounter_wait()) {   /* no time passed for the game */
+        lbl_80367128 += paused;
+        gCalmLag += paused;
+    }
+    idleRate();
+}
 long long fe9_calm_time(void) { return OSGetTime() - gCalmLag; }
 unsigned fe9_calm_ticks(void) { return (unsigned)fe9_calm_time(); }
 int fe9_calm_frames(void) { return fn_800067B4() - gCalmLagFrames; }

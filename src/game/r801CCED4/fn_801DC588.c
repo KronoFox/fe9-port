@@ -3,6 +3,28 @@
 u8 *fn_8000E0E4(u8 *);
 s32 fn_80010B78(u8 *, s32, f32);
 extern u8 lbl_8027E258[0x50];
+#if TARGET_PC
+int fe9_difficulties(void);   /* extras.cpp */
+/* the difficulty question with Maniac: four choices, spread as the others */
+static void fe9FourDifficulties(s8 *arg0) {
+    f32 w[4], gap, x;
+    s32 i;
+
+    w[0] = (f32)fn_80010B78(fn_8000E0E4((u8 *)"FM_NORMAL"), -1, 1.0f);
+    w[1] = (f32)fn_80010B78(fn_8000E0E4((u8 *)"FM_HARD"), -1, 1.0f);
+    w[2] = (f32)fn_80010B78(fn_8000E0E4((u8 *)"FM_MANIAC"), -1, 1.0f);
+    w[3] = (f32)fn_80010B78((u8 *)"Maniac", -1, 1.0f);
+    M2C_FIELD(arg0, s16 *, 6) = (0x260 - M2C_FIELD(arg0, s16 *, 0xA)) / 2;
+    M2C_FIELD(arg0, s16 *, 8) = (0x1E0 - M2C_FIELD(arg0, s16 *, 0xC)) / 2;
+    gap = ((f32)M2C_FIELD(arg0, s16 *, 0xA) - w[0] - w[1] - w[2] - w[3]) / 5.0f;
+    x = (f32)M2C_FIELD(arg0, s16 *, 6) + gap;
+    for (i = 0; i < 4; i++) {
+        M2C_FIELD(arg0, s16 *, 0xE + i * 4) = (s16)x;
+        M2C_FIELD(arg0, s16 *, 0x10 + i * 4) = (M2C_FIELD(arg0, s16 *, 8) + 0x12) + ((s8)M2C_FIELD(arg0, u8 *, 0x1E7) * 0x14);
+        x += w[i] + gap;
+    }
+}
+#endif
 
 void fn_801DC588(s8 *arg0) {
     f32 w0, w1, w2, w3, gap;
@@ -22,6 +44,12 @@ void fn_801DC588(s8 *arg0) {
         M2C_FIELD(arg0, s16 *, 0x14) = (M2C_FIELD(arg0, s16 *, 8) + 0x12) + ((s8)M2C_FIELD(arg0, u8 *, 0x1E7) * 0x14);
         break;
     case 1:
+#if TARGET_PC
+        if (fe9_difficulties() == 4) {
+            fe9FourDifficulties(arg0);
+            break;
+        }
+#endif
         w0 = (f32)fn_80010B78(fn_8000E0E4(lbl_8027E258 + 0x5D4), -1, 1.0f);
         w1 = (f32)fn_80010B78(fn_8000E0E4(lbl_8027E258 + 0x5DE), -1, 1.0f);
         w2 = (f32)fn_80010B78(fn_8000E0E4(lbl_8027E258 + 0x5E6), -1, 1.0f);

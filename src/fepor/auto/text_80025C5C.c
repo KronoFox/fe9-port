@@ -626,7 +626,11 @@ void fn_800263A0(void *arg0) {
  void fn_801A4958(void *);
  void *fn_8002F658(s32 *, s32);
  void *fn_8002F740(void *);
+#if TARGET_PC   /* s8 change of HP: the callee relies on the caller to extend it */
+ void fn_801A4A88(void *, s8);
+#else
  void fn_801A4A88(void *, u8);
+#endif
  void fn_801A4BE0(void *);
  void fn_80033418(void *);
  void fn_8019C00C(void *,s32);

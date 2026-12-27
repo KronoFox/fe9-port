@@ -306,7 +306,11 @@ static s32 fe9MouseFileMenu(State801D3D3C *o) {
 
 void fn_801D3D3C(s8 *arg0) {
     s32 sp30[12];
+#if TARGET_PC
+    s32 sp8[12];   /* five slots, three chapters, 0x20, 0x63 and the end mark: 11 (the console writes the last one into sp30) */
+#else
     s32 sp8[10];
+#endif
     s16 temp_r0_33;
     s16 temp_r0_38;
     s16 temp_r5_10;
@@ -788,6 +792,10 @@ void fn_801D3D3C(s8 *arg0) {
         fn_801DDDE8(5, arg0);
         return;
     case 0x1C:                                      /* switch 1 */
+#if TARGET_PC
+        /* the card task freed the buffer (fn_800EA808); the original keeps the address and frees it again */
+        *(u32 *)lbl_803682F0 = 0;
+#endif
         if (fn_800EB774() == 0) {
             fn_801DC150("FM_CREATE_END", 0, 0, 0, NULL, 0, arg0);
             temp_r31->state = 0;

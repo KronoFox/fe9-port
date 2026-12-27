@@ -476,7 +476,11 @@ void fn_80050C90(void *);
 void fn_8003EA84(void *,void *);
 void fn_8003E8DC(void *);
 s8 fn_80037E00(void *);
+#if TARGET_PC   /* s8 slot: the callee relies on the caller to extend it */
+void fn_8009542C(void *,s8);
+#else
 void fn_8009542C(void *,u8);
+#endif
 void fn_801A4BE0(void *);
 void fn_8003EA24(void *,u8,u8);
 void *fn_8002F658(s32 *,s32);

@@ -65,10 +65,16 @@ void *fn_80056A60(void *arg0);
 
 
 void fn_80056AE0(void *arg0, u32 arg1) {
+#if TARGET_PC   /* the console passes arg1 on in r4 */
+    if (arg1 != 0U) {
+        strcpy(M2C_FIELD(arg0, void **, 0x14), arg1);
+    }
+#else
     M2C_UNK strcpy(s32);
     if (arg1 != 0U) {
         strcpy(M2C_FIELD(arg0, s32 *, 0x14));
     }
+#endif
 }
 
 void fn_80056B0C(void *arg0);

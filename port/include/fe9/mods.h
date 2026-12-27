@@ -53,6 +53,7 @@ void fe9_rewind_frame(void);
 void fe9_rewind_cursor(void);
 int fe9_rewind_enabled(void);
 int fe9_rewind_gameover(void);   /* the map found gf_gameover: 1 = caught, flag to be cleared */
+int fe9_rewind_waiting(void);    /* a caught Game Over waits for the free cursor: no phase end, no map events, no victory */
 int fe9_rewind_ready(void);
 int fe9_rewind_count(void);
 int fe9_rewind_uses_left(void);

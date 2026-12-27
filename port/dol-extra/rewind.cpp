@@ -534,6 +534,25 @@ void installMenuEntry() {
 
 bool gSlotLoaded;
 
+/* a caught Game Over: every unit of the army in turn counts as having acted, so nobody makes a
+   further move. The enemies' phase, and the partners' after it */
+static int stopPhase() {
+    int phase = lbl_80330708[0x11], n = 0;
+    if (phase == 0) return 0;
+    for (int i = 0; i < kUnits; i++) {
+        uint8_t* u = lbl_802B14E4 + i * kStride;
+        uint32_t person, army, fl;
+        memcpy(&person, u + 0x188, 4);
+        memcpy(&army, u + 0x190, 4);
+        if (!person || !army || ((uint8_t*)fe9_p32(army))[8] != phase) continue;
+        memcpy(&fl, u + 0x1A0, 4);
+        fl |= 1;   /* has acted */
+        memcpy(u + 0x1A0, &fl, 4);
+        n++;
+    }
+    return n;
+}
+
 extern "C" {
 
 /* gameplay.cpp fe9_gameplay_frame: chapter change, frame count */
@@ -551,12 +570,14 @@ void fe9_rewind_frame(void) {
             n = -1;
         }
     }
+    if (gGameOver) stopPhase();
     installMenuEntry();
     int ch = lbl_80330708[0x10];
     bool map = fn_8000C0C0(lbl_80284E78) != nullptr;
     if (ch != gChapter || (map && !gPoints.empty() && turnNative() < gPoints.back().turn && gRequest < 0)) {
         if (trace() && !gPoints.empty()) fprintf(stderr, "fe9-rewind: chapter %d: %zu points dropped\n", ch, gPoints.size());
         gPoints.clear();
+        gGameOver = false;
         gChapter = ch;
         gUsed = 0;
         gStableFrames = 0;
@@ -564,7 +585,10 @@ void fe9_rewind_frame(void) {
 }
 
 /* restart.cpp fe9_restart_slot_loaded: a slot was read (Resume, Restart Chapter, checkpoints) */
-void fe9_rewind_slot_loaded(void) { gSlotLoaded = true; }
+void fe9_rewind_slot_loaded(void) {
+    gSlotLoaded = true;
+    gGameOver = false;
+}
 
 /* gameplay.cpp fe9_free_cursor (fn_800291D8, every frame of the free player-phase cursor) */
 void fe9_rewind_cursor(void) {
@@ -573,7 +597,7 @@ void fe9_rewind_cursor(void) {
     const uint64_t s = enabled() || checkpoints ? signature() : 0;
     if (checkpoints) lastTrack(s);
     else gLast = Last();
-    if (!enabled()) {
+    if (!enabled() && !gGameOver) {   /* switched off after a Game Over was caught: that one still goes back */
         gRequest = -1;
         return;
     }
@@ -641,24 +665,16 @@ int fe9_rewind_gameover(void) {
     if (!gGameOver) {
         gGameOver = true;
         int phase = lbl_80330708[0x11];
-        int n = 0;
-        if (phase != 0)
-            for (int i = 0; i < kUnits; i++) {
-                uint8_t* u = lbl_802B14E4 + i * kStride;
-                uint32_t person, army, fl;
-                memcpy(&person, u + 0x188, 4);
-                memcpy(&army, u + 0x190, 4);
-                if (!person || !army || ((uint8_t*)fe9_p32(army))[8] != phase) continue;
-                memcpy(&fl, u + 0x1A0, 4);
-                fl |= 1;   /* has acted */
-                memcpy(u + 0x1A0, &fl, 4);
-                n++;
-            }
+        int n = stopPhase();
         fprintf(stderr, "fe9-rewind: Game Over caught (phase %d, %d units stopped): back to turn %d step %d at the next free cursor\n",
                 phase, n, gPoints.back().turn, gPoints.back().step);
     }
     return 1;
 }
+/* until the free cursor went back: the player phase does not end by itself (the lord died in the
+   last action: fn_80028C90), map events do not run and a victory does not count (fn_800BE2F4;
+   "survive N turns" was won without the lord) */
+int fe9_rewind_waiting(void) { return gGameOver; }
 /* the free cursor ran in the last frames: the overlay may open */
 int fe9_rewind_ready(void) { return enabled() && gFrame - gCursorFrame <= 2 && gPoints.size() > 0; }
 int fe9_rewind_count(void) { return (int)gPoints.size(); }

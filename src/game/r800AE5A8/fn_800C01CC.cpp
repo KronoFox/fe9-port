@@ -24,8 +24,14 @@ static inline bool Find(s32 type) {
     }
     return false;
 }
+#if TARGET_PC
+extern "C" int fe9_rewind_waiting(void);
+#endif
 extern "C" s32 fn_800C01CC(void *proc) {
     u8 *p;
+#if TARGET_PC
+    if (fe9_rewind_waiting()) return 0;   /* mod "rewind": a caught Game Over goes back first (rewind.cpp) */
+#endif
     if (!Find(6)) return 0;
     p = fn_8000CAA0(lbl_8028D544, proc);
     *(s32 *)(p + 0x34) = 6;
@@ -34,6 +40,9 @@ extern "C" s32 fn_800C01CC(void *proc) {
 }
 extern "C" s32 fn_800C02D4(void *proc) {
     u8 *p;
+#if TARGET_PC
+    if (fe9_rewind_waiting()) return 0;   /* mod "rewind": a caught Game Over goes back first (rewind.cpp) */
+#endif
     if (!Find(3)) return 0;
     p = fn_8000CAA0(lbl_8028D544, proc);
     *(s32 *)(p + 0x34) = 3;

@@ -225,6 +225,10 @@ float fe9_gameplay_frame(void) {
 int fe9_free_cursor(void) {   /* 1: the cursor takes no input this frame (restart.cpp) */
     if (fe9_tutorial_demo()) return 0;   /* the demonstration's cursor, map and units, not the player's */
     if (fe9_restart_cursor()) return 1;
+    if (fe9_rewind_waiting()) {   /* a caught Game Over: no key, no checkpoint before the way back */
+        fe9_rewind_cursor();
+        return 1;
+    }
     fe9_checkpoint_cursor();   /* before the rewind point: it keeps the random numbers */
     fe9_rewind_cursor();
     if (!gDangerDirty) return 0;

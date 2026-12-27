@@ -1179,7 +1179,10 @@ s32 fn_800BE2F4(void) {
 #if TARGET_PC
     {   /* mod "rewind" (port/dol-extra/rewind.cpp): a Game Over goes back to the newest point */
         s32 fe9_rewind_gameover(void);
+        s32 fe9_rewind_waiting(void);
         void fn_800BDBC8(void *, void *);
+        /* won while a caught Game Over waits (survive N turns): the chapter goes back first */
+        if (fe9_rewind_waiting() && fn_800BDD08(flags, lbl_8026FC78 + 0x105) != 0) fn_800BDBC8(flags, lbl_8026FC78 + 0x105);
         if (fn_800BDD08(flags, lbl_8026FC78 + 0xF9) != 0 && fe9_rewind_gameover()) fn_800BDBC8(flags, lbl_8026FC78 + 0xF9);
     }
 #endif

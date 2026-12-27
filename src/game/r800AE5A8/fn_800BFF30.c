@@ -17,8 +17,14 @@ static inline u8 HasFlaggedEvent(s32 type) {
     }
     return 0;
 }
+#if TARGET_PC
+int fe9_rewind_waiting(void);
+#endif
 s32 fn_800BFF30(void *arg) {
     u8 *q;
+#if TARGET_PC
+    if (fe9_rewind_waiting()) return 0;   /* mod "rewind": a caught Game Over goes back first (rewind.cpp) */
+#endif
     if (!HasFlaggedEvent(2)) return 0;
     q = fn_8000CAA0(lbl_8028D544, arg);
     *(s32 *)(q + 0x34) = 2;

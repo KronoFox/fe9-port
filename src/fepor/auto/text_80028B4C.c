@@ -113,6 +113,12 @@ void fn_80028C90(s32 arg0) {
 
     ctx = *(void **)lbl_802EF4C8;
     *(u32 *)((u8 *)ctx + 0x1A0) |= 1;
+#if TARGET_PC
+    {   /* mod "rewind": the lord died in the last action: to the free cursor, which goes back, not to the enemy phase */
+        s32 fe9_rewind_waiting(void);
+        if (fe9_rewind_waiting()) return;
+    }
+#endif
     bit = (lbl_80330708[0x9E] >> 5) & 1;
     if (bit != 1) {
         if (fn_800AA5F0(0) == 0) {

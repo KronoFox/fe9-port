@@ -210,7 +210,11 @@ playing; a restore fades out (`fn_80148980`, 500 ms) what the point did not have
 and phase steps): with rewind on, `rewind.gameover` (default on), a point and a use left,
 `gf_gameover` is cleared, every unit of the army whose phase runs is marked as having acted
 (+0x1A0 bit 0, so the enemies stop moving) and the newest point comes back on the next free cursor
-(one use). Test: `FE9_REWIND_TEST_GAMEOVER=N` sets the flag in the N-th frame of the next enemy
+(one use). Until then (`fe9_rewind_waiting`) the player phase does not end by itself when nobody can
+act any more (`fn_80028C90`), map events do not start (`fn_800C01CC`, `fn_800C02D4`, `fn_800BFF30`,
+`fn_800C000C`), a victory flag is dropped and the cursor takes no key: a lord who fell in the last
+action, or in the last enemy phase of "survive N turns", was left behind and the chapter won without
+them. Test: `FE9_REWIND_TEST_GAMEOVER=N` sets the flag in the N-th frame of the next enemy
 phase.
 
 ### Checkpoints

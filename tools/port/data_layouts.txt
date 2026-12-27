@@ -420,3 +420,8 @@ lbl_80299624  9*2,4*1
 lbl_80299694  9*2,4*1
 lbl_80299704  9*2,4*1
 lbl_80299788  9*2,4*1
+#
+# fourth comparison (docs/port/EXACT_COMPARE.md): column kinds of the Guide's two list pages, read as bytes;
+# the "wait for ever" script behind a class change in the base
+lbl_8036B6D8  1
+lbl_80366F00  4

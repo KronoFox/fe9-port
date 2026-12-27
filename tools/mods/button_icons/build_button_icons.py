@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
 """Build the "button-icons" mod for the PoR port: the game's GameCube button glyphs redrawn as
-Xbox, PlayStation or Nintendo Switch glyphs (Kenney "Input Prompts", CC0), 4x the original size.
-One mod with three variants (subfolders Xbox/, PlayStation/, Switch/), switched live in the mod
-menu (F1 -> Textures -> Button icons). Model: the FE10 port's tools/mods/button_icons.
+Xbox, PlayStation or Nintendo Switch glyphs (Kenney "Input Prompts", CC0), 4x the original size,
+or as the keys of the keyboard. One mod with four variants (subfolders Keyboard/, Xbox/,
+PlayStation/, Switch/), switched live in the mod menu (F1 -> Textures -> Button icons). Model: the
+FE10 port's tools/mods/button_icons.
+
+Keyboard/ is a kit, not finished textures: keys/ (draw_keys.py), sheet.png (the icon sheet without
+its buttons) and cells.tsv (where they go). The game puts the keys the player has bound into it
+(port/dol-extra/keyicons.cpp).
 
     build_button_icons.py --kenney DIR --keys texkeys.tsv --src PNG [--hd PNG] --out MODDIR
 
 --kenney  the unpacked Kenney "Input Prompts" folder (contains "<set>/Vector/*.svg"), or a
-          folder of pre-rendered glyphs (prerender_glyphs.py; then no swiftc is needed)
+          folder of PNG glyphs (draw_glyphs.py, prerender_glyphs.py; then no swiftc is needed)
 --keys    tools/mods/texkeys.py output (source, index, w, h, fmt, key, png)
 --src     folder with the decoded original textures (upscale/work/src, searched recursively,
           names as the texkeys "png" column)
+--key-pictures  draw_keys.py's folder; without it there is no Keyboard variant
 --hd      optional textures folder of the HD pack (searched for <key>.png); the button cells
           are pasted into the HD icon sheet so the other icons on it stay HD. Without it the
           originals are enlarged with nearest-neighbour.
---out     mod folder; writes <style>/textures/icons/<key>.png, mod.ini, README.md, LICENSE.txt
+--out     mod folder; writes <style>/textures/icons/<key>.png, <style>/ctrlinfo.tsv (layouts.tsv),
+          mod.ini, LICENSE.txt
 
 SVGs are rendered with svg2png (svg2png.swift next to this file, macOS AppKit; built on first
 use into a temp folder), so no Python SVG library is needed; pre-rendered PNG glyphs are used
@@ -23,19 +30,25 @@ No game data is stored in the repo; everything game-derived is written to --out 
 """
 import argparse
 import csv
+import math
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCALE = 4
+PANEL = 8                # the controller help: fewer, larger pictures
 CELL = 24
 OUTLINE = (20, 22, 30)  # dark backing behind letters and around the glyph
 STYLES = ("Xbox", "PlayStation", "Switch")
+KEYBOARD = "Keyboard"
+# pictures for the port's own prompts (gamemenu.cpp): fe9menu_<role>.png, found by name
+PROMPTS = ("south", "east", "west", "north", "start", "back", "lb", "rb", "lt", "rt", "ls", "rs", "ls_press", "rs_press", "dpad")
 KENNEY_SET = {"Xbox": "Xbox Series", "PlayStation": "PlayStation Series", "Switch": "Nintendo Switch"}
 SHEET = "window/icon.tpl"
 CTRL = "window/ctrlinfo.tpl"
@@ -136,15 +149,58 @@ def fit_glyph(r, kenney, style, names, box_w, box_h, ring):
     return with_backing(canvas, ring)
 
 
+def panel(rows):
+    """The panel of the controller help with this layout, in the way of the game's own: one value for
+    colour and alpha (the game tints it), a frame with two cut corners, darker behind the buttons."""
+    s = PANEL
+    w, h = (float(v) for v in rows["panel"][:2])
+    cx, cy, dia = (float(v) for v in rows["ring"][:3])
+    W, H = round(w * s), round(h * s)
+
+    def shape(inset, value, line=0):
+        im = Image.new("L", (W, H), 0)
+        i, j = inset + 0.5, inset * 0.42 + 0.5      # a cut corner keeps its distance too
+        pts = [(15 + j, i), (w - 4 - j, i), (w - i, 4 + j), (w - i, h - 15 - j), (w - 15 - j, h - i), (4 + j, h - i),
+               (i, h - 4 - j), (i, 15 + j)]
+        pts = [(x * s, y * s) for x, y in pts]
+        d = ImageDraw.Draw(im)
+        if line:
+            d.line(pts + pts[:2], fill=value, width=round(line * s), joint="curve")
+        else:
+            d.polygon(pts, fill=value)
+        return im
+
+    def disc(x, y, dw, dh, value, line=0):
+        im = Image.new("L", (W, H), 0)
+        b = [(x - dw / 2) * s, (y - dh / 2) * s, (x + dw / 2) * s, (y + dh / 2) * s]
+        ImageDraw.Draw(im).ellipse(b, **({"outline": value, "width": round(line * s)} if line else {"fill": value}))
+        return im
+
+    fill = Image.new("L", (W, 1))
+    fill.putdata([round(24 + 122 * math.exp(-((x / s - cx) ** 2) / 2850)) for x in range(W)])
+    fill = fill.resize((W, H))
+    fill = ImageChops.add(fill, disc(cx, cy, dia, dia, 14).filter(ImageFilter.GaussianBlur(0.6 * s)))
+    for item, r in rows.items():
+        if item not in ("panel", "ring"):
+            bw, bh = float(r[2]), float(r[3]) * (0.6 if item in ("lb", "rb", "lt", "rt") else 1)
+            shadow = disc(float(r[0]) + 0.4, float(r[1]) + 1.6, bw + 5, bh + 5, 205).filter(ImageFilter.GaussianBlur(2.2 * s))
+            fill = ImageChops.lighter(fill, shadow)
+    im = ImageChops.multiply(fill, shape(0, 255))
+    im = ImageChops.lighter(im, disc(cx, cy, dia, dia, 120, 0.8))
+    im = Image.composite(Image.new("L", (W, H), 14), im, shape(5, 255, 0.9))
+    im = ImageChops.lighter(im, shape(0, 187, 1))
+    return Image.merge("RGBA", (im, im, im, im))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kenney", required=True)
     ap.add_argument("--keys", required=True)
     ap.add_argument("--src", required=True)
+    ap.add_argument("--key-pictures")
     ap.add_argument("--hd")
     ap.add_argument("--out", required=True)
     ap.add_argument("--preview")
-    ap.add_argument("--style", choices=STYLES, help="only this one (build_all.py makes them side by side)")
     args = ap.parse_args()
 
     keys, pngs = {}, {}   # (source, index) -> row; key -> every png name of that key
@@ -174,10 +230,13 @@ def main():
 
     mapping = read_tsv("mapping.tsv", 6)
     styles = {p[0]: dict(zip(STYLES, p[1:4])) for p in read_tsv("styles.tsv", 4)}
+    layouts = {}          # style -> item -> x, y, w, h, label x, label y, align
+    for p in read_tsv("layouts.tsv", 9):
+        layouts.setdefault(p[0], {})[p[1]] = p[2:]
     r = Renderer()
     ring = 3
     previews = [("Original", orig.crop((168, CELL, 624, 2 * CELL)).resize((456 * SCALE, CELL * SCALE), Image.NEAREST))]
-    for style in [args.style] if args.style else STYLES:
+    def one(style):
         tex = os.path.join(args.out, style, "textures", "icons")
         if os.path.isdir(tex):
             shutil.rmtree(tex)
@@ -202,7 +261,10 @@ def main():
             ckey, _, cim, ckind = load(CTRL, idx)
             W, H = cim.size
             names = styles[role][style]
-            if idx == 2:   # big A on its dish: keep the dish, cover the green ball (about 44 of 64 px)
+            if style in layouts:   # the game draws it at the size the layout says
+                W, H = (round(float(v) * PANEL) for v in layouts[style][role][2:4])
+                cim = fit_glyph(r, args.kenney, style, names, W, H, ring)
+            elif idx == 2:   # big A on its dish: keep the dish, cover the green ball (about 44 of 64 px)
                 d = round(44 * SCALE * 0.98)
                 g = fit_glyph(r, args.kenney, style, names, d, d, ring)
                 cim.alpha_composite(g, ((W - d) // 2, (H - d) // 2))
@@ -214,21 +276,48 @@ def main():
                 cim.alpha_composite(g, ((W - g.width) // 2, (H - g.height) // 2))
             cim.save(os.path.join(tex, ckey + ".png"), optimize=True)
             print(f"{style}: {CTRL}[{idx}] -> {ckey}.png (base {ckind})")
-        previews.append((style, im.crop((168 * SCALE, CELL * SCALE, 624 * SCALE, 2 * CELL * SCALE))))
-        # buttons the game has no glyph for (GameCube: no Select), for the port's own prompts
-        # (the title screen's mod menu hint, gamemenu.cpp): fe9menu_<role>.png, found by name
-        for role in ("back", "start"):
-            g = fit_glyph(r, args.kenney, style, styles[role][style], CELL * SCALE, CELL * SCALE, ring)
-            g.save(os.path.join(tex, f"fe9menu_{role}.png"), optimize=True)
-            print(f"{style}: fe9menu_{role}.png")
+        if style in layouts:
+            panel(layouts[style]).save(os.path.join(tex, load(CTRL, 0)[0] + ".png"), optimize=True)
+            with open(os.path.join(args.out, style, "ctrlinfo.tsv"), "w", encoding="utf-8") as f:
+                f.write("# from tools/mods/button_icons/layouts.tsv, which explains the columns\n")
+                f.writelines("\t".join([item] + [v for v in p if v]) + "\n" for item, p in layouts[style].items())
+        for role in PROMPTS:
+            wide = role in ("lb", "rb", "lt", "rt")
+            g = fit_glyph(r, args.kenney, style, styles[role][style], CELL * SCALE * (2 if wide else 1), CELL * SCALE, ring)
+            g.crop(g.getchannel("A").getbbox()).save(os.path.join(tex, f"fe9menu_{role}.png"), optimize=True)
+        print(f"{style}: {len(PROMPTS)} prompt pictures")
+        return style, im.crop((168 * SCALE, CELL * SCALE, 624 * SCALE, 2 * CELL * SCALE))
 
-    if args.style not in (None, STYLES[0]):   # the rest belongs to all of them
-        return
+    def keyboard():
+        kit = os.path.join(args.out, KEYBOARD)
+        if os.path.isdir(kit):
+            shutil.rmtree(kit)
+        shutil.copytree(args.key_pictures, os.path.join(kit, "keys"))
+        im = base.copy()
+        with open(os.path.join(kit, "cells.tsv"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("# sheet.png replaces this texture; x, y, w, h (its pixels) and the button that goes there\n")
+            f.write(key + "\n")
+            for sheet, row, col, span, role, _ in mapping:
+                if sheet != "icon":
+                    continue
+                x0, y0, bw, bh = (int(v) * CELL * SCALE for v in (col, row, span, 1))
+                im.paste(Image.new("RGBA", (bw, bh), (0, 0, 0, 0)), (x0, y0))
+                f.write("%d\t%d\t%d\t%d\t%s\n" % (x0, y0, bw, bh, role))
+        im.save(os.path.join(kit, "sheet.png"), optimize=True)
+        print(f"{KEYBOARD}: kit of {key}.png (base {kind})")
+
+    with ThreadPoolExecutor(len(STYLES) + 1) as pool:      # Pillow works outside the interpreter lock
+        jobs = [pool.submit(one, style) for style in STYLES]
+        if args.key_pictures:
+            pool.submit(keyboard).result()
+        previews += [j.result() for j in jobs]
+
     with open(os.path.join(args.out, "mod.ini"), "w", encoding="utf-8") as f:
         f.write("[mod]\nname = Button Icons\n"
-                "description = GameCube button icons shown as Xbox, PlayStation or Switch icons "
-                "(Kenney Input Prompts, CC0), 4x\n"
-                "priority = 10\ncategories = ignore\nvariants = " + ", ".join(STYLES) + "\n")
+                "description = GameCube button icons shown as Xbox, PlayStation or Switch icons or as your keys, "
+                "4x\n"
+                "priority = 10\ncategories = ignore\nvariants = "
+                + ", ".join(((KEYBOARD,) if args.key_pictures else ()) + STYLES) + "\n")
     for name, mark in (("LICENSE.txt", "\n(generated by tools/mods/button_icons)\n"),
                        ("mapping.tsv", "# generated by tools/mods/button_icons\n"),
                        ("styles.tsv", "# generated by tools/mods/button_icons\n")):

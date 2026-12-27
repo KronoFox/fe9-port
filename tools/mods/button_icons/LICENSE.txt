@@ -1,6 +1,9 @@
 Button Icons (mod "button-icons")
 
-The button icons come from "Input Prompts" (version 1.5A) by Kenney (www.kenney.nl),
+Built from source without other glyphs, every button icon is drawn by draw_glyphs.py: made for
+this port, CC0 as well.
+
+Built with Kenney's glyphs (the packages of the original port), they come from "Input Prompts" (version 1.5A) by Kenney (www.kenney.nl),
 folders "Xbox Series/Vector", "PlayStation Series/Vector" and "Nintendo Switch/Vector".
 
   License: Creative Commons Zero, CC0

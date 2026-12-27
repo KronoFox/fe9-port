@@ -26,3 +26,4 @@ ctrl3	0	0	0	east	GC B
 ctrl4	0	0	0	west	GC X
 ctrl5	0	0	0	north	GC Y
 ctrl6	0	0	0	rb	GC Z
+ctrl7	0	0	0	start	GC Start

@@ -1,0 +1,32 @@
+# The controller help in the map corner, laid out like each controller. build_button_icons.py paints
+# the panel from this and writes the style's rows to <mod>/<style>/ctrlinfo.tsv, which the game reads
+# (port/dol-extra/padlayout.cpp). A style without rows keeps the GameCube places.
+# panel: x, y = its width and height; ring = centre and diameter of the plate behind the buttons.
+# A button: x, y = its centre, w, h = its size; its label starts, ends or is centred at label x, and
+# label y is the middle of the label's first line. 1 unit = 1 pixel of the game's 608 x 448 picture.
+# Labels at most: south 70 wide, east 46 (two lines), west 40 (two lines), north 46, rb 70, start 35.
+#style	item	x	y	w	h	label x	label y	align
+Xbox	panel	176	112
+Xbox	ring	84	55	82
+Xbox	south	84	74	25	25	84	96	center
+Xbox	east	103	55	25	25	119	55	left
+Xbox	west	65	55	25	25	49	48	right
+Xbox	north	84	36	25	25	100	32	left
+Xbox	rb	150	14	34	34	130	13	right
+Xbox	start	52	29	16	16	41	29	right
+PlayStation	panel	176	112
+PlayStation	ring	84	55	82
+PlayStation	south	84	74	25	25	84	96	center
+PlayStation	east	103	55	25	25	119	55	left
+PlayStation	west	65	55	25	25	49	48	right
+PlayStation	north	84	36	25	25	100	32	left
+PlayStation	rb	150	14	34	34	130	13	right
+PlayStation	start	52	29	16	16	41	29	right
+Switch	panel	200	122
+Switch	ring	89	66	82
+Switch	south	108	66	25	25	124	66	left
+Switch	east	89	85	25	25	105	87	left
+Switch	west	89	47	25	25	105	31	left
+Switch	north	70	66	25	25	54	66	right
+Switch	rb	173	14	34	34	153	13	right
+Switch	start	58	34	16	16	47	34	right

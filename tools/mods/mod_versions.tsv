@@ -5,6 +5,6 @@
 # compares a Linux release build with the digests here. note: one sentence for the player, what
 # the new build brings. Tabs between the columns.
 # step	folder	version	digest	note
-font	sharp-font	2	503aa5a7acadabd9ce038880d2151ebe25e60889596690c6a654037c51aa1b48	The script of the Ancient Language is sharp too.
+font	sharp-font	3	0f1549fbdd209d6d0c5ccf93b57462f1ab783a60c1cd7c7baa928b88311c2503	Smooth, sharper letters, above all on 4K screens; the same text width on every system.
 icons	button-icons	1	5a5230fd34922e927e4403784bcbc5e4835a75c16005c8db209b40738f4293cb	-
 battle	battle-models	6	08c24cdc593538a644d8890795c53fc89a8720ca7badc4e4e3e9e755fc7e0338	Thrown axes and javelins are seen flying to the enemy.

@@ -1,0 +1,52 @@
+diff --git a/lib/gfx/texture.cpp b/lib/gfx/texture.cpp
+--- a/lib/gfx/texture.cpp	2026-12-27 11:25:15
++++ b/lib/gfx/texture.cpp	2026-12-27 11:25:16
+@@ -327,6 +327,11 @@
+     minFilter = wgpu::FilterMode::Linear;
+     mipFilter = wgpu::MipmapFilterMode::Linear;
+   }
++  if (short_mip_chain()) {
++    // Fonts are drawn with GX_NEAR, right for 1:1 pixels only: the enlarged sheet would get stairs.
++    magFilter = wgpu::FilterMode::Linear;
++    minFilter = wgpu::FilterMode::Linear;
++  }
+   return {
+       .label = "Generated Filtering Sampler",
+       .addressModeU = wgpu_address_mode(texObj.wrap_s()),
+diff --git a/lib/gfx/texture.hpp b/lib/gfx/texture.hpp
+--- a/lib/gfx/texture.hpp	2026-12-27 11:25:16
++++ b/lib/gfx/texture.hpp	2026-12-27 11:25:16
+@@ -1,6 +1,7 @@
+ #pragma once
+ #include <dolphin/gx.h>
+ 
++#include <algorithm>
+ #include <utility>
+ 
+ #include "types.hpp"
+@@ -142,5 +143,11 @@
+   void reset() noexcept { ref.reset(); }
+   [[nodiscard]] wgpu::SamplerDescriptor get_descriptor() const noexcept;
+   operator bool() const noexcept { return ref.operator bool(); }
++  // A replacement with a few levels only (the same sheet for several screen sizes, not a chain down to 1x1) for a
++  // texture without mipmaps.
++  [[nodiscard]] bool short_mip_chain() const noexcept {
++    return ref && ref->isReplacement && !ref->hasArbitraryMips && !texObj.has_mips() && ref->mipCount > 1 &&
++           (std::max(ref->size.width, ref->size.height) >> (ref->mipCount - 1)) > 1;
++  }
+ };
+ } // namespace aurora::gfx
+diff --git a/lib/gx/shader_info.cpp b/lib/gx/shader_info.cpp
+--- a/lib/gx/shader_info.cpp	2026-12-27 11:25:16
++++ b/lib/gx/shader_info.cpp	2026-12-27 11:25:16
+@@ -36,6 +36,10 @@
+                  g_gxState.renderViewport.height / std::max(g_gxState.logicalViewport.height, 1.f));
+     const float replacementScale = static_cast<float>(tex.ref->size.width) / std::max(width, 1.f);
+     vpBias = std::log2(viewportScale / std::max(replacementScale, 0.001f));
++  } else if (tex.short_mip_chain()) {
++    // The original has no mipmaps, so the sampler takes the nearest level: change to the next one at half size,
++    // not at 1/sqrt(2).
++    vpBias = -0.5f;
+   }
+   return {width, height, tex.texObj.lod_bias() + vpBias, 0.0f};
+ }

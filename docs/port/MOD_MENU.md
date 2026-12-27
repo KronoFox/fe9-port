@@ -54,7 +54,7 @@ map menu opens) and the keys mapped back to files with `tools/mods/texkeys.py`.
 | fill | image 46, 112x8 dark red with lighter ends: the 40 units at each end keep their size, the middle stretches; alpha 0xE0 (the game's window uses 0xB3, but over a whole-screen panel the map's own windows then show through the text), picture behind dimmed | `tex1_112x8_517b45ed8897f3de_14` |
 | selected row | images 67 (40x24 I4 bar end, mirrored) and 68 (8x24 middle), tinted like the map menu's bar | `tex1_40x24_2a6ac432fa1119ae_0`, `tex1_8x24_18ebb9d14c7d66e2_0` |
 | pointer | `window/route.tpl` image 19, the gauntlet (40x40), bobbing | `tex1_40x40_6f5019ff74d08490_14` |
-| text | `Fonts/system.cms` (the map menu's font, line 21): with the sharp-font mod on its file and 4x sheets. ASCII only (UTF-8 punctuation mapped) | font sheets |
+| text | `Fonts/system.cms` (the map menu's font, line 21): with the sharp-font mod on its file and enlarged sheets. ASCII only (UTF-8 punctuation mapped) | font sheets |
 | button hints | `window/icon.tpl` image 0, row 1 (24-px cells: A 7, B 8, stick with up/down arrows 21, with left/right arrows 22). CI8, the key includes the palette hash, so the button-icons mod's glyphs show | `tex1_768x216_2c83cf274a7665cf_7d2db2e06e5d7d35_9` |
 | sounds | `fn_801475FC(name, 100)`: SFX_SYS_WINDOW_OPEN1 / _CLOSE1, _CURSOR_WINDOW_MOVE1, _SELECT1, _CANCEL1, _MISS1 (names copied into game memory) | |
 

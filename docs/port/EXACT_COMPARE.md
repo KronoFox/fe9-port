@@ -190,3 +190,10 @@ fn_80056AE0, fn_80027038 and fn_800263A0 only got prototypes that no longer rely
 fn_80149D84 drops volume and pan at the start of a sound; the callers set them again at once. fn_801BEF90 never reads
 `FlashFlag2` (the original too). A freed save slot gets the checksum of the host's byte order; nobody reads it.
 Issue 37 is still unexplained.
+
+### No fault found
+
+91 runs of random play next to Dolphin (47 saves, compared after every action: units, items, random numbers, the static
+memory), about 95 player actions one by one, 1,332 chapter functions and all 50 tutorials started, 29,845 support
+calls, menus and trial maps, 85 fights and 65 of 107 battle stages against Dolphin's pictures. Windows and Linux were
+only read. Open: 42 stages, map weather and fog, transformations, music rooms, long sessions.

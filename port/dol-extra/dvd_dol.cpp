@@ -144,7 +144,7 @@ extern "C" void fe9_mods_install(void) {
     std::vector<fs::path> built;
     for (fs::directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code e2;
-        if (it->path().filename().string()[0] != '.' && fs::is_regular_file(it->path() / "mod.ini", e2)) built.push_back(it->path());
+        if (it->path().filename().string()[0] != '.' && it->path().extension() != ".old" && fs::is_regular_file(it->path() / "mod.ini", e2)) built.push_back(it->path());
     }
     for (const fs::path& n : built) {
         const fs::path to = root / n.filename(), old = root / (".old-" + n.filename().string());

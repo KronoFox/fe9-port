@@ -65,6 +65,7 @@
 #endif
 #include <unistd.h>
 #include <map>
+#include <set>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -1542,7 +1543,10 @@ struct PendArr { const void* data; u8 stride; bool dirty; };
 PendArr gPend[GX_VA_MAX_ATTR];
 bool gPendAny;
 std::map<uintptr_t, int> gBases;   /* array base -> last frame it was set */
-std::mutex gArrMu;                 /* gBases: draws and frees come from different game threads */
+std::mutex gArrMu;                 /* gBases and the two below: draws and frees come from different game threads */
+std::set<uintptr_t> gCopyDests;    /* screen copies in blocks that are still allocated */
+std::map<uintptr_t, int> gFreedCopies;   /* -> frame of the free: a window may still be drawn in its last frame */
+std::atomic<bool> gAnyFreedCopy;
 u32 arraySize(const void* p) {
     /* Aurora uploads [p, p+size) for every array change: an upper bound, cut at the next
        array base below (an array cannot reach into the next one) and the end of MEM1 */
@@ -1584,11 +1588,18 @@ void flushArrays() {
      short (flushArrays). So they are forgotten here. */
 extern "C" void fe9_gfx_mem_free(const void* p, u32 size) {
     if (!gActive) return;
-    const uintptr_t lo = (uintptr_t)p;
+    const uintptr_t lo = (uintptr_t)hostPtr(p);
     AuroraGXWaitDraws();
     std::lock_guard lk{gArrMu};
     if (!p) gBases.clear();
     else gBases.erase(gBases.lower_bound(lo), gBases.lower_bound(lo + size));
+    /* Aurora knows a screen copy by its address only, for good: a texture that later lies at the
+       same address would show the old copy. The drawing thread drops it (dropFreedCopies). */
+    for (auto it = gCopyDests.lower_bound(lo); p && it != gCopyDests.end() && *it < lo + size;) {
+        gFreedCopies[*it] = gFrameNo;
+        it = gCopyDests.erase(it);
+    }
+    gAnyFreedCopy = !gFreedCopies.empty();
 }
 /* Before the game skins a model into its vertex buffer p (fn_8006D378). The game poses the next
    frame's models right after it drew this one, still before the frame boundary, and into the
@@ -1717,7 +1728,27 @@ void fe9_GXCallDisplayList(const void* list, u32 nbytes) {
    from GXInitTexObj's data pointer, which the shim widens (hostPtr); the game hands the
    destination over as a 32-bit game address (the item menu's weapon-triangle disc, map
    minimaps, battle backdrops), so widen it the same way */
+static void dropFreedCopies() {
+    if (!gAnyFreedCopy) return;
+    std::lock_guard lk{gArrMu};
+    for (auto it = gFreedCopies.begin(); it != gFreedCopies.end();) {
+        if (it->second == gFrameNo) {
+            ++it;
+            continue;
+        }
+        gW.copies.erase((const void*)it->first);
+        GXDestroyCopyTex((void*)it->first);
+        it = gFreedCopies.erase(it);
+    }
+    gAnyFreedCopy = !gFreedCopies.empty();
+}
 void fe9_GXCopyTex(void* dest, GXBool clear) {
+    dropFreedCopies();
+    if (dest) {
+        std::lock_guard lk{gArrMu};
+        gCopyDests.insert((uintptr_t)hostPtr(dest));
+        gFreedCopies.erase((uintptr_t)hostPtr(dest));   /* the block is in use again */
+    }
     if (FE9_ENV_ONCE("FE9_TRACE_COPY"))
         fprintf(stderr, "fe9: GXCopyTex f%d %p -> %p clear %d <- %s\n", gFrameNo, dest, hostPtr(dest), clear,
                 who(__builtin_return_address(0)));
@@ -1796,6 +1827,7 @@ void fe9_tex_rewritten(void* o) {
     GXInitTexObjData(t, GXGetTexObjData(t));
 }
 void fe9_GXLoadTexObj(void* o, GXTexMapID id) {
+    dropFreedCopies();
     GXTexObj* t = tex(o);
     if ((unsigned)id < 8) { gBound[id] = *t; gBoundSet[id] = true; }
     if (const char* lf = FE9_ENV_ONCE("FE9_TRACE_LOADTEX"); lf && gFrameNo == atoi(lf) && getenv("FE9_DUMP_TEXDIR")) {

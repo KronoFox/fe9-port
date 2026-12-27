@@ -600,6 +600,9 @@ static inline s32 Body_fn_800C4F30(void *arg0, s32 arg1, u32 size)
 
     index=Heap_FindInTable(lbl_80320B88,0);
 
+#if TARGET_PC
+    { void fe9_gfx_mem_free(const void *p, u32 size); fe9_gfx_mem_free(heap, size); } /* old screen copies in it */
+#endif
     strncpy(heap + 4, arg0, 0xB);
 
     heap[0xF] = 0;
@@ -670,6 +673,9 @@ static inline s32 Body_fn_800C50FC(void *arg0, s32 arg1, u32 size)
     }
 
     index = Heap_FindInTable((u32 *)lbl_80320B88, 0);
+#if TARGET_PC
+    { void fe9_gfx_mem_free(const void *p, u32 size); fe9_gfx_mem_free(heap, size); } /* old screen copies in it */
+#endif
     strncpy(heap + 4, arg0, 0xB);
 
     heap[0xF] = 0;

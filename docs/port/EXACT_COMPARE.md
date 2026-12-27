@@ -178,6 +178,7 @@ checks (AddressSanitizer with marks in the game's heaps, uninitialised stack var
 | `putBack`, `fe9_update_boot` (update.cpp) | an update that met held files could delete old files it had not put back (from the code, tested with a harness) | mostly Windows |
 | fn_8006C100 | acos of a dot product a little below -1: the sparks and lights of Fortify were missing | Mac (seen) |
 | fn_801D0480 | the world map's arrows took a store fault per vertex component: 24 instead of 60 frames a second in chapter 12 | all (measured on the Mac) |
+| `fe9_gfx_mem_free` (gx_aurora.cpp) | screen copies were never released: about 14 MB of graphics memory more per new battle stage at 1440p (258 MB after 18 stages, 15 MB now) | all (measured on the Mac) |
 | `lbl_8036B6D8` | stored as a halfword, read as bytes: the Guide's pages "Chp" and "Type" had each other's heading | all |
 | `lbl_80366F00` | a process script in disc order: the unit list came back during the fade to a class change in the base | all |
 | fn_801D3D3C | faults of the original: the save buffer was freed twice after the first save file was made, and the save menu wrote 11 values into 10 | all |

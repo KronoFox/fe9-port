@@ -1438,6 +1438,13 @@ static void trailPoints(UnitState& us, const float* m) {
     us.trailOk = true;
 }
 
+/* map.battle_models_outline: the game darkens a band round every unit on the map and in the menus
+   (fn_8004DC8C, fn_8004DEAC: the units' alpha compared with itself, moved by half a pixel of the
+   608 x 448 picture). In a sharp picture it is several pixels wide and looks like a dirty shadow
+   beside the battle models' thin parts, so it is off with them. Map models keep it. */
+extern "C" int32_t fe9_bm_outline(void) {
+    return !gOn || fe9_setting_bool("map.battle_models_outline", 0);
+}
 /* fn_80058A0C / fn_80058C6C: the two points for an actor without the markers; 0 = none */
 extern "C" int32_t fe9_bm_trail(void* actor, float* out) {
     if (!gOn || !actor) return 0;

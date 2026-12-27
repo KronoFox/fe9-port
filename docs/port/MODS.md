@@ -515,6 +515,12 @@ in his walk: the cape swings out behind like the map model's cape.
   model's size from units.txt (foot 1.8, mounted 1.15, wyvern 1.0) times
   `map.battle_models_scale` / 1.8. Mounted units (horse, pegasus, wyvern and rider) are
   also multiplied by `map.battle_models_mount_scale` (default 1.1, 0.5..3.0; picked by Enzo).
+* Dark outline: the game darkens a band round every unit, map models too (fn_8004DC8C on the map,
+  fn_8004DEAC in menus: the units' alpha compared with itself, moved by half a pixel of the 608 x 448
+  picture). In a sharp picture the band is several pixels wide, partly away from the figure, and
+  looks like a dirty shadow beside legs, capes and weapons. `map.battle_models_outline` (default
+  off; "Dark outline" in Battle Model Settings) brings it back. Without the mod it is always drawn;
+  the battle scene's own outline (fn_801C7644) is not touched. No change to the mod files.
 * Menus (status screen, unit lists, ...) draw a clone of the map actor through fn_80069F04, not
   the unit, so size, rider scale, hidden parts and the hand weapon are applied there again
   (`fe9_bm_ui_begin` / `fe9_bm_ui_end`; the clone's parent pointer leads back to the unit).
@@ -604,6 +610,7 @@ Settings: `mods.battle-models` (restart), `map.battle_models_scale`, `map.battle
 `map.battle_models_weapon_scale`, `map.battle_models_mount_scale`,
 `map.battle_models_rider_scale`, `map.battle_models_map_motions`,
 `map.battle_models_battle_motions`, `map.battle_models_return`, `map.battle_models_arrow`,
+`map.battle_models_outline`,
 `map.battle_models_wyvern_lance`, `map.battle_models_pegasus_lance`,
 `map.battle_models_wyvern_saddle`, `map.battle_models_wyvern_seat`,
 `map.battle_models_wyvern_arm`, `map.battle_models_pegasus_arm`.

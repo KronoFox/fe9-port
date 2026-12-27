@@ -1157,6 +1157,7 @@ void fe9_rows_battle_models(GRows& r) {
     r.push_back(grow_choice("Riders", "map.battle_models_rider_scale", {"1", "1.15", "1.3", "1.5"},
                             {"1.0", "1.15", "1.3", "1.5"}, "The rider on a mount.", "1.3"));
     r.push_back(grow_toggle("Weapons", "map.battle_models_weapons", "The equipped weapon in the hand. After a restart.", 1));
+    r.push_back(grow_toggle("Dark outline", "map.battle_models_outline", "The game's dark edge around the units on the map.", 0));
     r.push_back(grow_toggle("Map motions", "map.battle_models_map_motions", "The map's walk and idle motions where the mod has them.", 1));
     r.push_back(grow_toggle("Wyvern saddle", "map.battle_models_wyvern_saddle", "The rider of a wyvern sits in the saddle.", 1));
     r.push_back(grow_info("Sizes apply when a unit's model is drawn again (next map or after a move)."));

@@ -804,6 +804,10 @@ void fn_8004DEAC(void) {
     extern u8 lbl_803672BD;
     extern M2C_UNK lbl_803672C0;
     extern f32 lbl_80368FCC;
+#if TARGET_PC /* mods: no dark outline round the battle models (port/dol-extra/battlemodels.cpp) */
+    s32 fe9_bm_outline(void);
+    if (!fe9_bm_outline()) return;
+#endif
     fn_800599D0(0, 0, 0x260, 0x1C0, lbl_803672B4);
     fn_8005956C(lbl_80368FCC, 0, 0, 0x260, 0x1C0, lbl_803672BD, &lbl_803672C0, lbl_803672B4);
 }

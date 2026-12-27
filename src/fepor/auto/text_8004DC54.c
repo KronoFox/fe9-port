@@ -815,6 +815,9 @@ void fn_8004DC8C(void) {
  if(lbl_803672C8>0x260) lbl_803672C8=0x260;
  if(lbl_803672CA>0x1C0) lbl_803672CA=0x1C0;
  if(lbl_803672C4>=lbl_803672C8 || lbl_803672C6>=lbl_803672CA) return;
+#if TARGET_PC /* mods: no dark outline round the battle models (port/dol-extra/battlemodels.cpp) */
+ { s32 fe9_bm_outline(void); if(!fe9_bm_outline()) return; }
+#endif
  {
  fn_800680AC((u16)lbl_803672C4,(u16)lbl_803672C6,(u16)(lbl_803672C8-lbl_803672C4),(u16)(lbl_803672CA-lbl_803672C6));
  fn_80067EDC(0);

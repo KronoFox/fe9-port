@@ -188,14 +188,18 @@ bool putBack() {
     fs::create_directories(w / "new", ec);
     bool ok = true;
     for (const std::string& n : entries(w / "old")) {
-        if (fs::exists(fs::symlink_status(app().dir / n, ec))) {
+        const bool had = fs::exists(fs::symlink_status(app().dir / n, ec));
+        if (had) {
             fs::remove_all(w / "new" / n, ec);
             if (!moveEntry(app().dir / n, w / "new" / n, err)) {
                 ok = false;
                 continue;
             }
         }
-        ok &= moveEntry(w / "old" / n, app().dir / n, err);
+        if (!moveEntry(w / "old" / n, app().dir / n, err)) {
+            ok = false;
+            if (had) moveEntry(w / "new" / n, app().dir / n, err);   /* never without the program itself */
+        }
     }
     return ok;
 }
@@ -550,13 +554,15 @@ void fe9_update_boot(void) {
         return;
     }
     if (me == s["to"]) {   /* its last start did not get through */
-        const bool ok = putBack();
+        if (!putBack()) {
+            gKept = true;   /* tried again at the next start */
+            return;
+        }
         s["state"] = "failed";
         writeState(s);
-        fprintf(stderr, "fe9-update: version %s did not start properly, back to %s: %s\n", me.c_str(), s["from"].c_str(),
-                ok ? "ok" : "failed");
-        if (ok) fe9_restart_game();
-        gRolledBack = ok ? me : "";
+        fprintf(stderr, "fe9-update: version %s did not start properly, back to %s\n", me.c_str(), s["from"].c_str());
+        fe9_restart_game();
+        gRolledBack = me;
         return;
     }
     /* broken off while the files were swapped, or another version was put here by hand */

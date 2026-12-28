@@ -17,9 +17,9 @@
    text.skip_read = off | on           off        a conversation whose text was shown before
                                                   skips itself as if B was pressed (fn_80120CFC);
                                                   read set in <user dir>/read_text.bin
-   map.danger_zone = off | on          off        every enemy counts as marked (fn_8001F140)
-   map.danger_color = yellow | green | pink | white | original   colour of marked areas while
-                                                  the zone is on (fn_80049E24)
+   map.danger_zone = off | on          off        the reach of every enemy, a layer under the
+                                                  marked ones (fn_8001F140, fn_80049E24)
+   map.danger_color = yellow | green | pink | white | original   colour of that layer
    rules.levelups = original | fixed | max        level-up gains (fn_80034130; caps stay)
    speed.map, speed.enemy_button, battle.anims and text.skip_read are no longer read (removed
    from the menu).

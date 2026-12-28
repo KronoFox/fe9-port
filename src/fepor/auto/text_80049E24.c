@@ -639,13 +639,18 @@ s32 fn_80049E1C(void *arg0);
 #ifdef __cplusplus
 extern "C" {
 #endif
+int fe9_danger_zone(void);
 unsigned fe9_danger_color(unsigned gameRgba);
 void fe9_mouse_map_drawn(const float *view);   /* mouse.cpp: the map camera for pointing at tiles */
 #ifdef __cplusplus
 }
 #endif
 #endif
+#if TARGET_PC /* one layer: the danger zone (0x4000) or the marked enemies (0x2000), see fn_8001F140 */
+static void DrawTileLayer(int zone) {
+#else
 void fn_80049E24(void) {
+#endif
     /* Draw GX quads for map tiles flagged as movement/range overlays. */
     u8 fn_800AA188(void);
     void GXClearVtxDesc(void);
@@ -698,9 +703,6 @@ void fn_80049E24(void) {
     f32 z;
     s32 texIdx;
 
-#if TARGET_PC
-    fe9_mouse_map_drawn((const float *)fn_80067FDC());
-#endif
     if (fn_800AA188() != 0 && !(lbl_80367110 & 0x1000)) {
         GXClearVtxDesc();
         GXSetVtxDesc(9, 1);
@@ -709,8 +711,8 @@ void fn_80049E24(void) {
         GXSetVtxAttrFmt(0, 0xD, 1, 0, 0);
         GXSetNumChans(1);
         GXSetChanCtrl(4, 0, 0, 0, 0, 0, 2);
-#if TARGET_PC /* map.danger_color while the global danger zone is on */
-        matColor = fe9_danger_color(lbl_80368F80);
+#if TARGET_PC /* map.danger_color */
+        matColor = zone ? fe9_danger_color(lbl_80368F80) : lbl_80368F80;
 #else
         matColor = lbl_80368F80;
 #endif
@@ -744,6 +746,9 @@ void fn_80049E24(void) {
             goto x_test;
             do {
                 tile = *(u16 *)(lbl_802CA518 + 0x1218E + (pos << 1));
+#if TARGET_PC
+                if (zone) tile = (tile & 0x4000) ? (tile >> 4 & 0xF0) | 0x2000 : 0;
+#endif
                 if (tile & 0x2000) {
                     texIdx = (tile >> 4) & 15;
                     GXLoadTexObj(texBuf[texIdx], 0);
@@ -792,6 +797,14 @@ void fn_80049E24(void) {
         fn_80066D00(-1);
     }
 }
+#if TARGET_PC
+void fn_80049E24(void) {
+    void *fn_80067FDC(void);
+    fe9_mouse_map_drawn((const float *)fn_80067FDC());
+    if (fe9_danger_zone()) DrawTileLayer(1);
+    DrawTileLayer(0);
+}
+#endif
 #pragma global_optimizer reset
 
 void fn_8004A1F0(void);

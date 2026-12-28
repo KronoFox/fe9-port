@@ -185,8 +185,9 @@ void fn_8001F140(void *arg0) {
     while (node != NULL) {
         flags = *(s32 *)((u8 *)node + 0x1A0);
         next = *(void **)((u8 *)node + 0x184);
-#if TARGET_PC /* map.danger_zone: every enemy counts as marked */
-        if (((flags & (int)0x800) != 0 || fe9_danger_zone()) && (flags & (u32)0x010000DC) == 0) {
+#if TARGET_PC /* map.danger_zone: every enemy, as a layer of its own (0x4000) under the marked ones (0x2000) */
+        u16 layers = (u16)(((flags & 0x800) ? 0x2000 : 0) | (fe9_danger_zone() ? 0x4000 : 0));
+        if (layers != 0 && (flags & (u32)0x010000DC) == 0) {
 #else
         if ((flags & (int)0x800) != 0 && (flags & (u32)0x010000DC) == 0) {
 #endif
@@ -204,7 +205,7 @@ void fn_8001F140(void *arg0) {
                         p = (u16 *)((u8 *)arg0 + (idx << 1));
 #if TARGET_PC   /* pointer arithmetic, not through a truncated s32 (it faulted and was rebased) */
                         if (*(u16 *)((u8 *)p + 0xC18E) != 0) {
-                            *(u16 *)((u8 *)p + 0x1218E) |= 0x2000;
+                            *(u16 *)((u8 *)p + 0x1218E) |= layers;
                         }
 #else
                         if (*(u16 *)((s32)p + 0xC18E) != 0) {
@@ -283,6 +284,17 @@ void fn_8001F140(void *arg0) {
                     packed <<= 9;
                 }
                 *(u16 *)((s32)arg0 + (i_cur_u << 1) + 0x1218E) = (packed << 4) & (u32)0xFFF0;
+#if TARGET_PC /* the danger zone's own border, in bits 8-11 as the marked layer's in 4-7 */
+                if (tflags & 0x4000) {
+                    u16 *cell = (u16 *)((u8 *)arg0 + 0x1218E) + i_cur_u;
+                    u16 zone = 0x4000;
+                    if (r > 0 && !(cell[-0x40] & 0x4000)) zone |= 0x800;
+                    if (r < *(s32 *)((u8 *)arg0 + 4) - 1 && !(cell[0x40] & 0x4000)) zone |= 0x400;
+                    if (c < *(s32 *)arg0 - 1 && !(cell[1] & 0x4000)) zone |= 0x200;
+                    if (c > 0 && !(cell[-1] & 0x4000)) zone |= 0x100;
+                    *cell |= zone;
+                }
+#endif
             }
             i_cur_u -= 1;
             i_cur -= 2;

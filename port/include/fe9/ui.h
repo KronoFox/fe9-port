@@ -34,6 +34,7 @@ void sound(const char* name);                                                   
 extern "C" {
 void fe9_hud_frame(int drawUi);              /* hud.cpp: every frame without the mod menu */
 int fe9_hud_map(void);                       /* its buttons stand on the map: the game's corner panel and our list need not */
+int fe9_hud_battle(void);                    /* ... or in a fight */
 
 /* unitmenu.cpp. Picture: the commands beside the unit, while it can still move */
 void fe9_unitmenu_frame(void);                 /* every picture */

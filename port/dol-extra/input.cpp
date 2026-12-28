@@ -62,6 +62,7 @@
 #include <imgui.h>
 
 #include "fe9/cursor.h"
+#include "fe9/encounter.h"
 #include "fe9/gamemenu.h"
 #include "fe9/mods.h"
 #include "fe9/mouse.h"
@@ -639,8 +640,10 @@ void loadTurboSettings() {
 std::atomic<bool> gMovie{false};   /* a movie runs: normal speed (gameplay.cpp) */
 /* gMtx held */
 void applyTurbo() {
+    const bool fast = fe9_encounter_fast();   /* A held in a fight: meant, no pause */
     float f = gTurboOn ? gTurboFactor : gSceneSpeed.load();
-    if (gTurboPaused || gMovie) f = 1.f;
+    if (fast && gSceneSpeed > f) f = gSceneSpeed;
+    if ((gTurboPaused && !fast) || gMovie || fe9_encounter_paused()) f = 1.f;
     fe9_os_set_turbo(f);
 }
 bool gamePressed(const Raw& r) {
@@ -726,7 +729,10 @@ void evaluateActions(const Raw& r) {
     turboHeld = t;
     bool on = gTurboToggled && !menu;
     bool paused = gamePressed(r);
-    if (on != gTurboOn.load() || paused != gTurboPaused) {
+    static int encounter;   /* encounter.cpp changes on the game thread */
+    const int enc = fe9_encounter_fast() | fe9_encounter_paused() << 1;
+    if (on != gTurboOn.load() || paused != gTurboPaused || enc != encounter) {
+        encounter = enc;
         if (on != gTurboOn.load()) fprintf(stderr, "fe9-input: turbo %s (%.1fx)\n", on ? "on" : "off", gTurboFactor);
         gTurboOn = on;
         gTurboPaused = paused;
@@ -1195,7 +1201,7 @@ const struct { const char *label, *help; } kShow[C_COUNT] = {
     {"Tilt down", "Tilts the camera on the map."},
     {"Zoom in", "Brings the map closer."},
     {"Zoom out", "Shows more of the map."},
-    {"Button hints", "Hides the button hints on the map, and brings them back."}};
+    {"Button hints", "Hides the button hints on the map and in battle, and brings them back."}};
 /* the page's order: what is used most comes first */
 const int kOrder[C_COUNT] = {
     C_A, C_B, C_X, C_Y, C_Z, C_START, C_CAMUP, C_CAMDOWN, C_CAMLEFT, C_CAMRIGHT, C_ZOOMIN, C_ZOOMOUT, C_TURNL, C_TURNR, C_TILTU,
@@ -1363,10 +1369,10 @@ static GRow cameraKeys(bool off) {
 /* game-styled menu, page Controls: every control with its inputs; Confirm opens "Change Control" */
 void fe9_rows_controls(GRows& r) {
     r.push_back(grow_choice("Button hints", "input.hints", {"all", "game", "off"}, {"All", "Game's own", "Off"},
-                            "What the map shows about the buttons. Game's own: without the camera, rewind, turbo and "
+                            "What the map and battles show about the buttons. Game's own: without the camera, rewind, turbo and "
                             "the other extras. Off: a clear picture.", "all"));
     r.push_back(grow_choice("On-screen buttons", "input.buttons", {"on", "off"}, {"On", "Off"},
-                            "Buttons on the map and in conversations, while you play with mouse and keyboard.", "on"));
+                            "Buttons on the map, in battles and in conversations, while you play with mouse and keyboard.", "on"));
     r.push_back(grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"Beside the unit", "Game's own"},
                             "Beside the unit: with the mouse they are there as soon as you select it. Game's own: the menu at the "
                             "right after every move.", "beside"));

@@ -135,13 +135,13 @@ of its time it gets the new ones (controller and mouse parts stay; the old file 
 `input.ini.old`). If any key was changed, all keys stay; new controls get those of their default
 keys that are free, and Escape is added to B when free.
 
-**Button hints** (`input.hints = all | game | off`, Controls page, key `hints`): what the map shows about
-the buttons. While the mouse can click them they are the plaques of `hud.cpp` (below); the list described
-here is for a controller and for `input.buttons = off`. `game` leaves out the port's extras, `off` clears
-the picture. The menus' own lines stay. The map list (`gamemenu.cpp` `mapKeys`) follows the game's corner
-panel (`fe9_ctrlinfo_shown` from `fn_8018DE24`): with the Keyboard button set it takes that panel's place,
-with a controller's it stands above it. It shows what is bound now and only features that are on. Scripted
-runs: `FE9_MAP_KEYS=1`.
+**Button hints** (`input.hints = all | game | off`, Controls page, key `hints`): what the map and battles
+show about the buttons. While the mouse can click them they are the plaques of `hud.cpp` (below); the list
+described here is for a controller and for `input.buttons = off`. `game` leaves out the port's extras, `off`
+clears the picture (a fight then says "Paused" or its speed only while that is not normal). The menus' own
+lines stay. The map list (`gamemenu.cpp` `mapKeys`) follows the game's corner panel (`fe9_ctrlinfo_shown`
+from `fn_8018DE24`): with the Keyboard button set it takes that panel's place, with a controller's it stands
+above it. It shows what is bound now and only features that are on. Scripted runs: `FE9_MAP_KEYS=1`.
 
 **Prompts** name what the player uses: `fe9_input_prompt(control)` the key as printed on the keyboard or
 the mouse button (mouse buttons only while the mouse leads), `fe9_input_prompt_pad` the button of the
@@ -188,12 +188,13 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   enemy can be reached from there). A click on another unit that can still act selects that one. A
   controller has the menu at the right, as on the console.
 * **Buttons on the screen** (`hud.cpp`, `input.buttons = on | off`): plaques from the game's window art for
-  what the map, a scene and the item windows take from other buttons. Each taps the pad's button
+  what the map, a fight, a scene and the item windows take from other buttons. Each taps the pad's button
   (`fe9_input_tap`) or calls what the key calls. Upper row: camera, conditions, checkpoints, turbo, mod menu
   (not with `input.hints = game`); lower row: next unit, status, danger zone, rewind, map menu, End Turn. In
   the item, weapon and target windows they are the words of the game's corner panel (`fe9_ctrlinfo_word`).
-  In a scene: skip, which is Start, but B for a conversation inside a fight. Their places go to `mouse.cpp`
-  (`fe9_mouse_zones`), so a click there is no click on the map. `input.hints = off` and the key H hide them.
+  In a fight: speed, pause, skip. In a scene: skip, which is Start, but B for a conversation inside a fight.
+  Their places go to `mouse.cpp` (`fe9_mouse_zones`), so a click there is no click on the map. `input.hints
+  = off` and the key H hide them.
 * **Buttons named in the game's texts** (`#P0NN`, the bottom line of the status screen and others): the
   drawing function `fn_80007124` hands every text to `fe9_prompt_text`, which makes them clickable.
 * **Target choice** (Attack, staves, Trade, Steal, ...: `fn_8002F0D0` with the candidate list

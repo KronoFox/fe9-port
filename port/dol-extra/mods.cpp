@@ -38,6 +38,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include "fe9/encounter.h"
 #include "fe9/gamemenu.h"
 #include "fe9/update.h"
 #include "fe9/hdpack.h"
@@ -464,6 +465,11 @@ void textMenu() {
 void tempoMenu() {
     fe9_input_speed_menu();
     ImGui::Separator();
+    static const char* kHoldV[] = {"1", "2", "3", "4"};
+    static const char* kHoldN[] = {"Off", "2x", "3x", "4x"};
+    radioRow("Hold A in battle", "speed.hold", kHoldV, kHoldN, 4, nullptr, 190.f, "3");
+    onOff("X pauses battle", "speed.pause", nullptr, 1);
+    onOff("Battle speed display", "speed.display", nullptr, 1);
     static const char* kF4V[] = {"1", "1.5", "2", "3"};
     static const char* kF4N[] = {"1x", "1.5x", "2x", "3x"};
     radioRow("Battle scenes", "speed.battle", kF4V, kF4N, 4);
@@ -749,9 +755,9 @@ void crashBadge() {
     dl->AddText(ImGui::GetFont(), fs, p, IM_COL32(255, 210, 160, 255), b);
 }
 
-/* top right: turbo as a fast-forward symbol */
+/* top right: turbo as a fast-forward symbol (a fight shows its speed itself: gamemenu.cpp battleBar) */
 void badge() {
-    if (!fe9_input_turbo()) return;
+    if (!fe9_input_turbo() || fe9_encounter_on()) return;
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImGuiIO& io = ImGui::GetIO();
     float fs = io.DisplaySize.y * 0.03f;
@@ -988,6 +994,10 @@ std::string fe9_mods_base_dir(const char* mod) {
     for (const Mod& m : gMods)
         if (m.id == mod) return m.base.string();
     return "";
+}
+
+float fe9_mods_speed(void) {
+    return std::max(gSceneFactor, fe9_input_turbo() ? fe9_setting_float("speed.turbo_factor", 3.f) : 1.f);
 }
 
 /* replacement PNG for a texture key in the enabled mods, highest priority first; only categories

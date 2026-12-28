@@ -35,6 +35,7 @@
    Mouse (window): hovering selects, a click activates (on the value: left/right half steps it),
    the wheel moves the selection, right click = back. */
 #include "fe9/cursor.h"
+#include "fe9/encounter.h"
 #include "fe9/gamemenu.h"
 #include "fe9/keyicons.h"
 #include "fe9/update.h"
@@ -851,6 +852,7 @@ struct Page {
 };
 void rowsSpeed(GRows& r) {
     fe9_rows_turbo(r);
+    fe9_rows_encounter(r);
     fe9_rows_tempo(r);
     fe9_rows_text(r);
 }
@@ -1422,8 +1424,9 @@ static bool hints(const char* least) {   /* input.hints = all | game | off: at l
     const char* v = fe9_setting_str("input.hints", "all");
     return strcmp(v, "off") != 0 && (strcmp(least, "game") == 0 || strcmp(v, "game") != 0);
 }
+static const char* const kBarEnv = getenv("FE9_BATTLE_BAR");   /* scripted runs: 0 | 1 | pad (its icons) */
 /* keys and mouse buttons, not a controller's */
-static bool promptKeys() { return fe9_input_by_key() || fe9_keyicons_shown(); }
+static bool promptKeys() { return !(kBarEnv && *kBarEnv == 'p') && (fe9_input_by_key() || fe9_keyicons_shown()); }
 /* one input h units high: name as fe9_input_prompt (keys) or fe9_input_prompt_pad says; its width */
 static float cap(const std::string& name, bool keys, float x, float y, float h, uint32_t tint, bool draw, bool wide = true) {
     static std::map<std::string, Tex> sPics;
@@ -1529,6 +1532,64 @@ static void titleHint(int drawUi) {
         const float w = textW(note, kHintSc) + 28, h = y1 - y0;
         cmdRect(x1 - w, y0 - 4 - h, x1, y0 - 4, IM_COL32(0, 0, 0, 150));
         text(x1 - w + 14, y0 - 4 - h + 5, kHintSc, note, kWhite);
+    }
+    overlayEnd(drawUi);
+}
+
+/* a fight or a staff (encounter.cpp), bottom right: the speed now with the button that changes it, and
+   the pause button; the player's keys while playing by keyboard. It fades in and out, and nothing in
+   it moves when the speed changes. Returns the width; draws at (x, y) when draw is set. */
+static const float kBarSc = 0.86f;
+static float battleBarRun(float x, float y, float alpha, bool draw) {
+    const float lh = gFont.lineH * kBarSc, isz = lh + 6, x0 = x;
+    const bool paused = fe9_encounter_paused(), keys = hints("game");   /* without: the state alone, while it is not the usual one */
+    auto fade = [&](uint32_t c) { return (c & ~IM_COL32_A_MASK) | (uint32_t)((c >> IM_COL32_A_SHIFT) * alpha) << IM_COL32_A_SHIFT; };
+    auto word = [&](const std::string& t, uint32_t col, float slot) {
+        if (draw) text(x, y, kBarSc, t, fade(col));
+        x += std::max(slot, textW(t, kBarSc));
+    };
+    auto button = [&](const char* control) { if (keys) x += prompt(control, x, y + (lh - isz) * 0.5f, isz, fade(IM_COL32_WHITE), draw) + 5; };
+    const float f = fe9_mods_speed();
+    if (fe9_setting_float("speed.hold", 3.f) > 1.f && (keys || (f > 1.f && !paused))) {
+        char v[16];
+        snprintf(v, sizeof v, "%gx", f);
+        const bool fast = f > 1.f && !paused;
+        const uint32_t on = paused ? kDim : fast ? kGold : kWhite, off = IM_COL32(255, 255, 255, 60);
+        button("a");
+        word("Speed", on, 0);
+        x += 7;
+        const float h = lh * 0.52f, w = h * 0.8f, top = y + (lh - h) * 0.5f;
+        if (draw)
+            for (int i = 0; i < 2; i++)
+                cmdTri(x + i * w, top, x + i * w + w, top + h * 0.5f, x + i * w, top + h, fade(i && !fast ? off : on));
+        x += 2 * w + 5;
+        word(v, on, textW("4x", kBarSc));
+        x += 18;
+    }
+    if (fe9_setting_bool("speed.pause", 1) && (keys || paused)) {
+        button("x");
+        word(!keys ? "Paused" : paused ? "Resume" : "Pause", paused ? kGold : kWhite, std::max(textW("Resume", kBarSc), textW("Pause", kBarSc)));
+        x += 18;
+    }
+    return std::max(0.f, x - 18 - x0);
+}
+static void battleBar(int drawUi) {
+    static const bool allowed = kBarEnv ? *kBarEnv != '0' : !fe9_app_automated();   /* their screenshots stay */
+    static float alpha;
+    static uint64_t last;
+    const uint64_t now = SDL_GetTicks();
+    const float dt = std::min<uint64_t>(now - last, 100) / 1000.f;
+    last = now;
+    const bool on = allowed && fe9_encounter_on() && !fe9_hud_battle() && fe9_setting_bool("speed.display", 1);
+    alpha = std::clamp(alpha + (on ? dt / 0.18f : -dt / 0.25f), 0.f, 1.f);
+    if (alpha <= 0.f) return;
+    overlayBegin(drawUi);
+    if (const float w = battleBarRun(0, 0, alpha, false); w > 0) {
+        const float h = gFont.lineH * kBarSc + 12, x1 = gView.picW + gRec->side, x0 = x1 - w - 16, y0 = 448 - 12 - h;
+        for (int i = 0; i < 24; i++)   /* the band fades out to the left */
+            cmdRect(x0 - 48 + i * 2, y0, x0 - 46 + i * 2, y0 + h, IM_COL32(0, 0, 0, (int)(135 * alpha * i / 24)));
+        cmdRect(x0, y0, x1, y0 + h, IM_COL32(0, 0, 0, (int)(135 * alpha)));
+        battleBarRun(x0, y0 + 6, alpha, true);
     }
     overlayEnd(drawUi);
 }
@@ -1878,7 +1939,7 @@ void fe9_gamemenu_frame(int drawUi) {
         if (!open) {
             if (drawUi && !gArt.loaded) loadArt();   /* the mouse pointer is in it too */
             keyArt();
-            titleHint(drawUi), fe9_hud_frame(drawUi), mapKeys(drawUi), drawNotice(drawUi);
+            titleHint(drawUi), fe9_hud_frame(drawUi), mapKeys(drawUi), battleBar(drawUi), drawNotice(drawUi);
         }
         return;
     }

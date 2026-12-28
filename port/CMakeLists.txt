@@ -228,7 +228,7 @@ if(FE9_HOST)
 
   # host runtime (port/dol-extra). Files of other work streams (snd_*, aram*, ...) are added
   # by name when they are ready.
-  set(FE9_DOL_EXTRA dol-extra/os_min.cpp dol-extra/host_main.cpp dol-extra/os_dol.cpp
+  set(FE9_DOL_EXTRA dol-extra/os_min.cpp dol-extra/host_main.cpp dol-extra/os_dol.cpp dol-extra/encounter.cpp
       dol-extra/disc_image.cpp dol-extra/dvd_dol.cpp dol-extra/card_dol.cpp dol-extra/save_fmt.cpp dol-extra/gx_min.cpp dol-extra/pad_dol.cpp
       dol-extra/formats.cpp dol-extra/app_mac.cpp dol-extra/dol_data.cpp dol-extra/msl_host.cpp dol-extra/thp_host.cpp
       dol-extra/ai_data.cpp dol-extra/heapmon.cpp dol-extra/gameplay.cpp dol-extra/rewind.cpp dol-extra/restart.cpp dol-extra/checkpoints.cpp

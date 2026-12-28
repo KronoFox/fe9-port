@@ -41,6 +41,7 @@
 #include <deque>
 #include <string>
 
+#include "fe9/encounter.h"
 #include "fe9/mods.h"
 #include "fe9/mouse.h"
 
@@ -905,8 +906,10 @@ uint32_t PADRead(void* statusv) {
     st[0].button |= sb;
     /* the mod menu (and the Advanced View / rewind windows) take the controller while open, the
        game gets nothing then (gamemenu.cpp) */
-    if (fe9_gamemenu_pad) fe9_gamemenu_pad(&st[0]);
-    st[0].button |= (uint16_t)fe9_restart_buttons();   /* a checkpoint is being loaded */
+    const int menu = fe9_gamemenu_pad ? fe9_gamemenu_pad(&st[0]) : 0;
+    const uint16_t loading = (uint16_t)fe9_restart_buttons();   /* a checkpoint is being loaded */
+    fe9_encounter_pad(&st[0], menu || loading);
+    st[0].button |= loading;
     /* FE9_PAD_LOG=FILE: "N MASK" whenever controller 1's buttons change (N in the pad clock): the
        input of a state-tied run, replayed on Dolphin by tools/port/dolphin_ref.py */
     static FILE* padLog = getenv("FE9_PAD_LOG") ? fopen(getenv("FE9_PAD_LOG"), "w") : nullptr;

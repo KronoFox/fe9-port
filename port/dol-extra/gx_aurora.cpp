@@ -88,6 +88,7 @@ void fe9_crash_frame(int frame);            /* crashreport.cpp */
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
+#include "fe9/encounter.h"
 #include "fe9/mods.h"
 #include "fe9/setup.h"
 #include "fe9/ui.h"
@@ -1504,6 +1505,7 @@ void fe9_gfx_frame(void) {
         for (const PictureRequest& r : want) capturePicture(sKey++, r);
     }
     if (gInFrame) aurora_end_frame();
+    aurora_keep_picture(fe9_encounter_keep());
     gInFrame = aurora_begin_frame();
     /* Minimised (or no surface): Aurora begins no frame and would keep every GX command until the
        window is back; one frame then drew all of them, from memory freed long ago, and overflowed

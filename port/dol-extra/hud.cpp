@@ -1,5 +1,5 @@
 /* hud.cpp: buttons on the screen for the mouse, plaques from the game's own window art, so that everything
-   the map and a scene take from other buttons can be clicked (docs/port/P7_APP.md "Mouse").
+   the map, a fight and a scene take from other buttons can be clicked (docs/port/P7_APP.md "Mouse").
 
      input.buttons = on | off       on    off: the list of keys in the corner (gamemenu.cpp mapKeys)
      input.hints   = all | game     all   game: without the port's own row (camera, save, turbo ...)
@@ -9,6 +9,7 @@
    calls. The places go to mouse.cpp (fe9_mouse_zones): a click there is no click on the map.
    FE9_HUD=1: also in scripted runs (their pictures stay as they were otherwise).
    All on the game thread, once per frame (gamemenu.cpp fe9_gamemenu_frame). */
+#include "fe9/encounter.h"
 #include "fe9/gamemenu.h"
 #include "fe9/host.h"
 #include "fe9/mods.h"
@@ -31,9 +32,6 @@ void* fn_800AA794(void);           /* the unit under the map cursor */
 int fn_80010B78(const void* text, int font, float scale);   /* the width of a text */
 void* fn_8000C0C0(void* script);   /* first proc running this script */
 extern uint8_t lbl_8028FE50[];     /* E_Talk */
-extern uint8_t lbl_802847EC[];     /* +0x24 E_AttackSeq, +0xAC E_FragSeq: the attacks of the map */
-extern uint8_t lbl_80284668[];     /* E_KiriEnt: 3D battle; +0xF8 E_RodSeq: staves on the map */
-extern uint8_t lbl_80289C54[];     /* E_OnBtSeq: fight on the map */
 }
 
 namespace {
@@ -43,7 +41,7 @@ constexpr float kPlate = 20, kGap = 3, kEdge = 9, kText = 0.62f, kCap = 12.5f;
 
 enum Id {
     kNext = 1, kStatus, kConditions, kMap, kEnd, kBack, kDanger, kRewind, kSave, kLoad, kTurbo, kMods, kTurnL, kTurnR, kZoomIn, kZoomOut,
-    kSkip, kPanelFirst,
+    kSpeed, kPause, kSkip, kPanelFirst,
 };
 struct Button {
     int id;
@@ -52,7 +50,7 @@ struct Button {
     bool on = false, enabled = true;
 };
 
-int gFrameNo, gMapAt = -100;
+int gFrameNo, gMapAt = -100, gBattleAt = -100;
 int gOver, gClicked, gHeld;
 std::vector<float> gRects;
 std::vector<int> gIds;
@@ -207,6 +205,25 @@ void map() {
     }
 }
 
+void battle() {
+    if (!fe9_encounter_on() || !fe9_setting_bool("speed.display", 1)) return;
+    gBattleAt = gFrameNo;
+    std::vector<Button> v;
+    const float f = fe9_setting_float("speed.hold", 3.f);
+    if (f > 1.f) {
+        char t[24];
+        snprintf(t, sizeof t, "Speed %gx", fe9_encounter_fast() ? f : 1.f);
+        v.push_back({kSpeed, t, "a", fe9_encounter_fast() != 0});
+    }
+    if (fe9_setting_bool("speed.pause", 1)) v.push_back({kPause, fe9_encounter_paused() ? "Resume" : "Pause", "x", fe9_encounter_paused() != 0});
+    v.push_back({kSkip, "Skip", "start"});
+    switch (row(v, width() + side() - kEdge, kH - kEdge - kPlate)) {
+    case kSpeed: fe9_encounter_click(0); sound("SFX_SYS_SELECT1"); break;
+    case kPause: fe9_encounter_click(1); break;
+    case kSkip: fe9_input_tap(kStart); break;
+    }
+}
+
 /* the buttons the game's own texts name ("#P028Back": an icon's number, then what it does) are for the mouse too */
 struct Prompt { int bits; float x0, y0, x1, y1; };
 std::vector<Prompt> gPrompts;
@@ -244,8 +261,7 @@ void scene() {
     if (!fn_8000C0C0(lbl_8028FE50)) return (void)(since = -1);
     if (since < 0) since = gFrameNo;
     if (gFrameNo - since < 20) return;
-    const bool fight = fn_8000C0C0(lbl_802847EC + 0x24) || fn_8000C0C0(lbl_802847EC + 0xAC) || fn_8000C0C0(lbl_80284668 + 0xF8) ||
-                       fn_8000C0C0(lbl_80289C54) || fn_8000C0C0(lbl_80284668);
+    const bool fight = fe9_encounter_fight();
     if (row({{kSkip, "Skip", fight ? "b" : "start"}}, width() + side() - kEdge, kEdge)) fe9_input_tap(fight ? kB : kStart);
 }
 }  // namespace
@@ -294,6 +310,7 @@ void fe9_prompt_text(const void* text, const void* node, const void* state) {
         if (!same) gPrompts.push_back(f);
     }
 }
+int fe9_hud_battle(void) { return gFrameNo - gBattleAt <= 2; }
 
 void fe9_hud_frame(int drawUi) {
     gFrameNo++;
@@ -303,7 +320,7 @@ void fe9_hud_frame(int drawUi) {
     if (mouse()) {
         begin(drawUi);
         fe9_unitmenu_draw(gOver, gClicked);
-        if (buttons()) map(), scene();
+        if (buttons()) map(), battle(), scene();
         prompts();
         end(drawUi);
     } else {

@@ -143,6 +143,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | menu page | settings.ini | default | what |
 |---|---|---|---|
 | Graphics | `graphics.resolution` window \| 1..4, `graphics.aspect` 16:9 (WIDESCREEN.md) \| 4:3 \| stretch ("Fill window"), `graphics.side_pattern` on \| off (16:9: ornament beside painted pictures), `graphics.msaa` 1 \| 4, `graphics.anisotropy` 16 \| 4 \| 1, `graphics.vsync` | window, 16:9, on, 1, 16, on (window only) | internal resolution (`VISetFrameBufferScale`), aspect, MSAA / filter (restart) |
+| | `graphics.crt` off \| flat \| curved | off | the picture as on a flat monitor or a curved TV; see "CRT filter" below |
 | Textures | `textures.<category>`, `mods.<mod>`, `mods.<mod>.variant`, `mods.hd_folder` | hd, on | HD categories (F2 flips all), mod variants (`mod.ini variants = a, b` → `<mod>/<variant>/textures`; `categories = ignore`: not switched by the categories or F2); also the texture mods: sharp font and button icons |
 | Mods | `mods.<mod>` | on | the other mods on / off (not the HD texture packs: Textures switches them). With the `battle-models` mod: "Battle models on the map" and, indented below it, "Battle Model Settings" and "Regenerate Battle Models"; without it the switch greyed out (Off) and "Generate Battle Models" indented below it (the mod builder with only the battle step, `fe9_modbuild_build`). "Build HD Sharp Font and HD Button Icons" (one package, both built) while `sharp-font` or `button-icons` is not in the mods folder. "Set Mod Folder..." (folder chooser for `mods.hd_folder`, an HD texture pack used in place as the mod "hd-folder"; a folder without textures of this game is not taken, with a note below the entry). "Show Mod Folder in Finder" (Explorer, the file manager) opens the mods folder. |
 | | `map.danger_zone`, `map.danger_color` yellow \| green \| pink \| white \| original | off, yellow | the reach of every enemy (`fn_8001F140`) as a layer of its own and its colour (`fn_80049E24`); enemies marked with A or a click keep the game's red on top of it; redrawn on the next free cursor. In game the `danger` action of input.ini (default **V**, controller L1 / LB / L) switches it on and off |
@@ -339,6 +340,16 @@ The roles follow the default bindings (A = south, B = east, X = west, Y = north,
 L / R = triggers). Also `fe9menu_back.png` / `fe9menu_start.png` (whole glyphs, found by name) for the port's own
 prompts: the title screen's mod menu hint shows Select and Start with them (GameCube has no
 Select; without the mod the hint says "Select" and shows the GameCube Start glyph).
+
+### CRT filter
+
+`graphics.crt`, live: `flat` = a monitor with an aperture grille, `curved` = a TV with a bent glass, a
+slot mask, a softer beam and more glow. The picture goes through one pass right before the window
+(`deps/aurora/lib/gfx/crt.cpp`, patch 0017; both looks are one row each in its table `Looks`); menus and
+the speed display are drawn after it and stay sharp. It works in linear light and keeps the picture's
+brightness (14 % go into headroom for the pattern); scanlines are whole pixels, at least three, so
+nothing beats or flickers at any window size. The mouse follows the bent picture (`aurora_crt_point`).
+Screenshots of scripted runs are taken before the filter.
 
 ### Not ported
 

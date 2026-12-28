@@ -66,7 +66,7 @@ like the original.
 - **Button hints** on the map and in battle with the keys or buttons you use; H hides them
 - **Danger zone** for enemy ranges; the range of an enemy you select shows on top of it
 - **Graphics:** higher resolution, MSAA, true 16:9 (more of the scene at the sides, HUD at the
-  edges), 4:3 or stretched
+  edges), 4:3 or stretched, CRT filter (flat monitor or curved TV)
 - **HD textures** (any Dolphin-format pack for this game), **sharper font**, **button icons** for
   keyboard and mouse, Xbox, PlayStation and Switch, laid out like the controller
 - **Battle models on the map** instead of the small map models

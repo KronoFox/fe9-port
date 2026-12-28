@@ -276,6 +276,8 @@ void applyGraphics() {
         if (gAppliedRes >= 0 || r) fprintf(stderr, "fe9-mods: internal resolution %s\n", kResNames[r]);
         gAppliedRes = r;
     }
+    const char* crt = fe9_setting_str("graphics.crt", "off");
+    aurora_set_crt(!strcmp(crt, "flat") ? 1 : !strcmp(crt, "curved") ? 2 : 0);
     /* turbo and fast scenes run with vsync off (it would cap them at the display rate) */
     static const bool window = getenv("FE9_GFX") && !strcmp(getenv("FE9_GFX"), "metal");
     int v = window && fe9_setting_bool("graphics.vsync", 1) && !fe9_input_turbo() && gSceneFactor <= 1.f ? 1 : 0;
@@ -337,6 +339,9 @@ void graphicsMenu() {
     if ((fe9_setting_int("graphics.msaa", 1) >= 4 ? 4 : 1) != gStartMsaa || fe9_setting_int("graphics.anisotropy", 16) != gStartAniso)
         ImGui::TextColored(ImVec4(1.f, 0.8f, 0.3f, 1.f), "Anti-aliasing / texture filter take effect after a restart");
     onOff("VSync (prevents tearing; off while turbo runs)", "graphics.vsync", nullptr, 1);
+    static const char* kCrV[] = {"off", "flat", "curved"};
+    static const char* kCrN[] = {"Off", "Flat monitor", "Curved TV"};
+    radioRow("CRT filter", "graphics.crt", kCrV, kCrN, 3);
 }
 
 /* the menus' line about the HD texture folder: why the folder chosen last was not taken, else what
@@ -1032,6 +1037,8 @@ void fe9_rows_graphics(GRows& r) {
     r.push_back(grow_toggle("Side pattern", "graphics.side_pattern",
                             "16:9 only: an ornament beside painted pictures (talks, maps, places). Off: black.", 1));
     r.back().enabled = !strcmp(fe9_aspect(), "16:9");
+    r.push_back(grow_choice("CRT filter", "graphics.crt", {"off", "flat", "curved"}, {"Off", "Flat monitor", "Curved TV"},
+                            "The picture as on a tube screen. This menu stays sharp.", "off"));
     r.push_back(grow_choice("Anti-aliasing", "graphics.msaa", {"1", "4"}, {"Off", "4x MSAA"},
                             "Smooths the edges of 3D models. After a restart.", "1"));
     r.push_back(grow_choice("Texture filter", "graphics.anisotropy", {"16", "4", "1"}, {"16x aniso.", "4x aniso.", "Bilinear"},

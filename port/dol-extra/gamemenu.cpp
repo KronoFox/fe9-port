@@ -43,6 +43,7 @@
 #include "fe9/ui.h"
 #include "fe9/mods.h"
 
+#include <aurora/aurora.h>
 #include <aurora/imgui.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -1516,6 +1517,17 @@ static bool titleHintOn() {   /* not in scripted runs (their screenshots), unles
     static int on = getenv("FE9_TITLE_HINT") ? atoi(getenv("FE9_TITLE_HINT")) : !fe9_app_automated();
     return on != 0;
 }
+/* how far a prompt near the edge moves so that it stands where the curved CRT look shows (x, y) */
+static ImVec2 curveShift(float x, float y) {
+    const float w = gRec->picW + 2 * gRec->side, tu = (x + gRec->side) / w, tv = y / 448.f;
+    float u = tu, v = tv;
+    for (int i = 0; i < 4; i++) {
+        float pu = u, pv = v;
+        aurora_crt_point(&pu, &pv);
+        u += tu - pu, v += tv - pv;
+    }
+    return {(u - tu) * w, (v - tv) * 448.f};
+}
 static void titleHint(int drawUi) {
     gFrames++;
     if (!titleHintOn()) return;
@@ -1524,6 +1536,7 @@ static void titleHint(int drawUi) {
     overlayBegin(drawUi);
     float x0, y0, x1, y1;
     titleHintRect(gView.picW, &x0, &y0, &x1, &y1);
+    if (const ImVec2 d = curveShift(x1, y1); drawUi) x0 += d.x, x1 += d.x, y0 += d.y, y1 += d.y;
     cmdRect(x0, y0, x1, y1, IM_COL32(0, 0, 0, 150));
     titleHintRun(x0 + 14, y0 + 5, true);
     static std::string note;   /* a newer version, looked up once a second */
@@ -1585,7 +1598,9 @@ static void battleBar(int drawUi) {
     if (alpha <= 0.f) return;
     overlayBegin(drawUi);
     if (const float w = battleBarRun(0, 0, alpha, false); w > 0) {
-        const float h = gFont.lineH * kBarSc + 12, x1 = gView.picW + gRec->side, x0 = x1 - w - 16, y0 = 448 - 12 - h;
+        const float h = gFont.lineH * kBarSc + 12, edge = gView.picW + gRec->side;
+        const ImVec2 d = drawUi ? curveShift(edge, 448 - 12) : ImVec2();
+        const float x1 = edge + d.x, x0 = x1 - w - 16, y0 = 448 - 12 - h + d.y;
         for (int i = 0; i < 24; i++)   /* the band fades out to the left */
             cmdRect(x0 - 48 + i * 2, y0, x0 - 46 + i * 2, y0 + h, IM_COL32(0, 0, 0, (int)(135 * alpha * i / 24)));
         cmdRect(x0, y0, x1, y0 + h, IM_COL32(0, 0, 0, (int)(135 * alpha)));
@@ -1693,7 +1708,8 @@ static void mapKeys(int drawUi) {
     for (const Hint& t : right) w[1] = std::max(w[1], width(t));
     const float all = w[0] + w[1] + (w[0] > 0 && w[1] > 0 ? between : 0) + 2 * pad, tall = std::max(left.size(), right.size()) * rowH + 2 * pad - 3;
     /* the game's panel: right edge and, when ours takes its place, bottom */
-    const float x1 = (412 + 176) / 608.f * gView.picW + gRec->side + away * (all + 40), y1 = whole ? gPanel.y + 112 : gPanel.y - 4;
+    float x1 = (412 + 176) / 608.f * gView.picW + gRec->side + away * (all + 40), y1 = whole ? gPanel.y + 112 : gPanel.y - 4;
+    if (const ImVec2 d = curveShift(x1, y1); drawUi) x1 += d.x, y1 += d.y;
     const float x0 = x1 - all, y0 = y1 - tall;
     cmdRect(x0, y0, x1, y1, IM_COL32(0, 0, 0, 150));
     column(left, x0 + pad, y0 + pad - 1.5f);

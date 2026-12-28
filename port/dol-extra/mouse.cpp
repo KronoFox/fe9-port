@@ -94,6 +94,8 @@ unsigned gMoveSerial, gUsedSerial;   /* a move is used once (map or menu) */
 bool gBtn[6];                        /* physical buttons 1 left 2 middle 3 right 4 back 5 forward */
 int gRightFrame;                     /* gFrame of the right button's press (Mouse Hold Right) */
 float gEdgeX, gEdgeY;                /* the pointer at the edge of the window, -1..1, right / up */
+float gFlatU = -1, gFlatV = -1;      /* the pointer without the curve of the CRT look: what is drawn over the picture is flat */
+bool gFlatGiven;
 /* buttons drawn over the game (fe9_mouse_zones): the pointer on one points at nothing below it */
 struct Zone { float x0, y0, x1, y1; int id; };
 Zone gZone[64];
@@ -187,7 +189,7 @@ void load() {
 /* the pointer moved and points at something of the game */
 bool hovers() {
     if (!gHover || gMoveSerial == gUsedSerial) return false;
-    if (!zoneAt(gU, gV)) return true;
+    if (!zoneAt(gFlatU, gFlatV)) return true;
     gUsedSerial = gMoveSerial;
     return false;
 }
@@ -528,8 +530,18 @@ uint16_t chase() {
 extern "C" {
 
 /* ---- main thread (input.cpp) and the FE9_PAD_CTL commands (pad_dol.cpp) ---- */
+/* before a motion or a button: the same place without the CRT look's curve */
+void fe9_mouse_flat(float u, float v) {
+    std::lock_guard lk{gM};
+    gFlatU = u, gFlatV = v, gFlatGiven = true;
+}
+static void flat(float u, float v) {
+    if (!gFlatGiven) gFlatU = u, gFlatV = v;
+    gFlatGiven = false;
+}
 void fe9_mouse_motion(float u, float v) {
     std::lock_guard lk{gM};
+    flat(u, v);
     if (u == gU && v == gV) return;
     gU = u, gV = v;
     gMoveSerial++;
@@ -543,6 +555,7 @@ void fe9_mouse_motion(float u, float v) {
 void fe9_mouse_button(int b, int down, float u, float v) {
     std::lock_guard lk{gM};
     load();
+    flat(u, v);
     if (b < 1 || b > 5) return;
     if (down) gMouseLast = true;
     if (down && fe9_mods_gamemenu_mouse()) {   /* the game-styled mod menu's (fe9_mouse_take_menu) */
@@ -562,7 +575,7 @@ void fe9_mouse_button(int b, int down, float u, float v) {
         }
     }
     if (b != 1 || !gEnabled) return;
-    if (const int z = down ? zoneAt(u, v) : 0) {   /* a button over the game: not the game's click */
+    if (const int z = down ? zoneAt(gFlatU, gFlatV) : 0) {   /* a button over the game: not the game's click */
         gU = u, gV = v;
         gZoneClick = gZoneDown = z;
         if (trace()) fprintf(stderr, "fe9-mouse: button %d clicked (frame %d)\n", z, gFrame);
@@ -960,7 +973,7 @@ void fe9_mouse_zones(const float* r, const int* ids, int n) {
 /* the one under the pointer / clicked since the last call, or 0 */
 int fe9_mouse_zone_at(void) {
     std::lock_guard lk{gM};
-    return gEnabled ? zoneAt(gU, gV) : 0;
+    return gEnabled ? zoneAt(gFlatU, gFlatV) : 0;
 }
 /* the one the left button went down on, as long as it is */
 int fe9_mouse_zone_held(void) {

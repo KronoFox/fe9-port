@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 /* main thread (input.cpp SDL events) and FE9_PAD_CTL (pad_dol.cpp) */
+void fe9_mouse_flat(float u, float v);      /* right before the next two: the same place without the CRT look's curve */
 void fe9_mouse_motion(float u, float v);
 void fe9_mouse_button(int b, int down, float u, float v);   /* b: 1 left, 2 middle, 3 right */
 void fe9_mouse_wheel(int d);                                /* d > 0: a notch up */

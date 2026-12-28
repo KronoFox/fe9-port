@@ -931,7 +931,10 @@ void fe9_input_event(const void* ev) {
         else fy = wa / ca;
         u = (x / ww - (1 - fx) * 0.5f) / fx;
         v = (y / wh - (1 - fy) * 0.5f) / fy;
-        if (fe9_wide()) u = (u - 0.125f) / 0.75f;   /* 16:9: 0..1 is the middle 4:3 picture */
+        auto wide = [](float x) { return fe9_wide() ? (x - 0.125f) / 0.75f : x; };   /* 16:9: 0..1 is the middle 4:3 picture */
+        fe9_mouse_flat(wide(u), v);
+        if (!fe9_mods_menu_open()) aurora_crt_point(&u, &v);   /* the curved picture; the menus are flat */
+        u = wide(u);
         return true;
     };
     /* the Advanced View and the mod builder's window take the mouse through Dear ImGui; the

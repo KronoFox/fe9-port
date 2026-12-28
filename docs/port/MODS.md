@@ -163,6 +163,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | | `input.cursor`, `input.mouse_edge`, `input.camera_speed`, `input.arrows` | glove, on, normal, camera | the pointer, scrolling at the window's edges, the speed of the camera, camera keys that move the view (camera) or the cursor (cursor) (P7_APP.md) |
 | | `input.unit_menu` beside \| game | beside | with the mouse: a unit's commands beside it at once, or the game's menu at the right (`unitmenu.cpp`) |
 | | `input.buttons` | on | with the mouse: buttons on the screen to click (`hud.cpp`); off: the list of keys |
+| | `ui.help_size` 50..100 | 70 | size of the help window in percent (`stathelp.cpp`) |
 
 Removed from the menu (Enzo, 2026-12-20): `speed.map`, `battle.anims`, `text.skip_read`. Their hooks stay in
 `gameplay.cpp`, but an old value in settings.ini no longer counts (the game's own options decide).

@@ -1376,6 +1376,8 @@ void fe9_rows_controls(GRows& r) {
     r.push_back(grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"Beside the unit", "Game's own"},
                             "Beside the unit: with the mouse they are there as soon as you select it. Game's own: the menu at the "
                             "right after every move.", "beside"));
+    r.push_back(grow_choice("Help window", "ui.help_size", {"60", "70", "85", "100"}, {"Small", "Medium", "Large", "As on the console"},
+                            "The size of the window that explains numbers, items and skills.", "70"));
     r.push_back(grow_choice("Mouse pointer", "input.cursor", {"glove", "arrow"}, {"Glove", "Arrow"},
                             "The gauntlet of the game's menus, or the pointer of your computer.", "glove"));
     GRow edge;

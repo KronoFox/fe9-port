@@ -143,6 +143,10 @@ void fn_8007DAC4(void *arg0, void *arg1)
   u8 kind;
   s32 idx;
   s32 idx16;
+#if TARGET_PC /* stathelp.cpp: in numbers of the unit shown */
+  void fe9_help_unit(void *);
+  fe9_help_unit(*((void **) (((u8 *) arg0) + 0x58)));
+#endif
 
   kind = *((u8 *) (((u8 *) arg1) + 0xD));
   if ((kind >= 0xA) && (kind <= 0xE))
@@ -203,6 +207,9 @@ void fn_8007DAC4(void *arg0, void *arg1)
   {
     fn_80167190(lbl_80330D68, *((f32 *) arg1), *((f32 *) (((u8 *) arg1) + 4)), *((void **) (((u8 *) arg1) + 0x10)));
   }
+#if TARGET_PC
+  fe9_help_unit(0);
+#endif
 }
 #pragma use_lmw_stmw on
 void fn_8007DD78(void *arg0);

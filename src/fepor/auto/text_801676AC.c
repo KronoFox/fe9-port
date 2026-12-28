@@ -450,6 +450,18 @@ static inline void DrawLines2(u8 *line, s16 tx, s32 ty) {
         }
     }
 }
+#if TARGET_PC /* stathelp.cpp: the window's scale, its lines of text */
+extern "C" float fe9_help_scale(void);
+extern "C" void fe9_help_draw(int x, int y);
+#define HELP_SCALE fe9_help_scale()
+#else
+#define HELP_SCALE (1.0f)
+#endif
+#if TARGET_PC /* the names of an item's values: outlined yellow is hard to read at this size */
+#define HELP_LABEL 30, 0, 0
+#else
+#define HELP_LABEL 6, 0, 1
+#endif
 void fn_801676AC(u8 *self, s32 arg1) {
     void *memset(void *, s32, s32);
     void fn_8000C188(s32);
@@ -565,7 +577,7 @@ void fn_801676AC(u8 *self, s32 arg1) {
         break;
     }
     fn_8000A258();
-    fn_80009D74(lbl_8036A92C, lbl_8036A92C, lbl_8036A97C, (1.0f));
+    fn_80009D74(lbl_8036A92C, lbl_8036A92C, lbl_8036A97C, HELP_SCALE);
     fn_8000A248();
     if (*(f32 *)(self + 0x10C) < (128.0f)) {
         f25 = (128.0f);
@@ -767,7 +779,11 @@ void fn_801676AC(u8 *self, s32 arg1) {
     {
         f32 zero = lbl_8036A92C;
         f32 one = (1.0f);
+#if TARGET_PC
+        fn_80009D74(zero, zero, one, HELP_SCALE);
+#else
         fn_80009D74(zero, zero, one, one);
+#endif
     }
     fn_8000A174(0, 0x13);
     fn_80009BC0(fn_80168DE0, 0);
@@ -778,7 +794,7 @@ void fn_801676AC(u8 *self, s32 arg1) {
         if ((type = data != NULL ? data[0x12] : 0xC) == 7 && (*(u64 *)fn_8001CB64(item) & 4ULL) != 0) {
             data = **(u8 ***)(self + 0xC8);
             msg = fn_8000E0E4(fn_8001E5D0(data != NULL ? data[0x12] : 0xC, 0));
-            fn_8001003C(tx, ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+            fn_8001003C(tx, ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
             data = **(u8 ***)(self + 0xC8);
             msg = fn_8000E0E4(fn_8001E5D0(data != NULL ? data[0x12] : 0xC, 0));
             px = fn_80010B78(msg, -1, (1.0f)) + (s32)tx + 6;
@@ -788,12 +804,12 @@ void fn_801676AC(u8 *self, s32 arg1) {
             sprintf(text, (char *)lbl_80277A20 + 0x8A, (u8)fn_8001D37C(*(void **)(self + 0xC8)));
             width = (s16)fn_80010B78(text, -1, (1.0f));
             msg = fn_8000E0E4(lbl_80277A20 + 0x8D);
-            fn_8001003C((s16)(px + 0x1E), ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+            fn_8001003C((s16)(px + 0x1E), ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
             maxRange = fn_8001D37C(*(void **)(self + 0xC8));
             fn_8001003C((s16)((s16)(px + 0x55) - width / 2), ty, 2, 0, 0,
                          (1.0f), lbl_8036A92C, (char *)lbl_80277A20 + 0x8A, (u8)maxRange);
             msg = fn_8000E0E4(lbl_80277A20 + 0x94);
-            fn_8001003C((s16)(px + 0x6E), ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+            fn_8001003C((s16)(px + 0x6E), ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
             px += 0xB4;
             data = **(u8 ***)(self + 0xC8);
             if (strcmp(data != NULL ? *(void **)data : NULL, lbl_80277A20 + 0x9B) == 0) {
@@ -841,7 +857,7 @@ void fn_801676AC(u8 *self, s32 arg1) {
                 if ((u8)(data != NULL ? data[0x12] : 0xC) != 9) {
                     type = data != NULL ? data[0x12] : 0xC;
                     msg = fn_8000E0E4(fn_8001E5D0(type, fn_8001D500(item)));
-                    fn_8001003C(tx, ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+                    fn_8001003C(tx, ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
                     data = **(u8 ***)(self + 0xC8);
                     msg = fn_8000E0E4(fn_8001E5D0(data != NULL ? data[0x12] : 0xC, 0));
                     px = fn_80010B78(msg, -1, (1.0f)) + px;
@@ -854,31 +870,31 @@ void fn_801676AC(u8 *self, s32 arg1) {
                 sprintf(text, (char *)lbl_80277A20 + 0x8A, (u8)fn_8001D500(*(void **)(self + 0xC8)));
                 width = (s16)fn_80010B78(text, -1, (1.0f));
                 msg = fn_8000E0E4(lbl_80277A20 + 0xD2);
-                fn_8001003C(px, ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+                fn_8001003C(px, ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
                 fn_8001003C((s16)((s16)((s16)px + 0x37) - width / 2), ty, 2, 0, 0,
                              (1.0f), lbl_8036A92C, text);
                 px = (s16)px;
                 sprintf(text, (char *)lbl_80277A20 + 0x8A, (u8)fn_8001D47C(*(void **)(self + 0xC8)));
                 width = (s16)fn_80010B78(text, -1, (1.0f));
                 msg = fn_8000E0E4(lbl_80277A20 + 0xD9);
-                fn_8001003C((s16)(px + 0x50), ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+                fn_8001003C((s16)(px + 0x50), ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
                 fn_8001003C((s16)((s16)(px + 0x87) - width / 2), ty, 2, 0, 0,
                              (1.0f), lbl_8036A92C, text);
                 sprintf(text, (char *)lbl_80277A20 + 0x8A, (u8)fn_8001D3FC(*(void **)(self + 0xC8)));
                 width = (s16)fn_80010B78(text, -1, (1.0f));
                 msg = fn_8000E0E4(lbl_80277A20 + 0xE0);
-                fn_8001003C((s16)(px + 0xA0), ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+                fn_8001003C((s16)(px + 0xA0), ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
                 fn_8001003C((s16)((s16)(px + 0xD7) - width / 2), ty, 2, 0, 0,
                              (1.0f), lbl_8036A92C, text);
                 sprintf(text, (char *)lbl_80277A20 + 0x8A, (u8)fn_8001D37C(*(void **)(self + 0xC8)));
                 width = (s16)fn_80010B78(text, -1, (1.0f));
                 msg = fn_8000E0E4(lbl_80277A20 + 0x8D);
-                fn_8001003C((s16)(px + 0xF0), ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+                fn_8001003C((s16)(px + 0xF0), ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
                 maxRange = fn_8001D37C(*(void **)(self + 0xC8));
                 fn_8001003C((s16)((s16)(px + 0x127) - width / 2), ty, 2, 0, 0,
                              (1.0f), lbl_8036A92C, (char *)lbl_80277A20 + 0x8A, (u8)maxRange);
                 msg = fn_8000E0E4(lbl_80277A20 + 0x94);
-                fn_8001003C((s16)(px + 0x140), ty, 6, 0, 1, (1.0f), lbl_8036A92C, msg);
+                fn_8001003C((s16)(px + 0x140), ty, HELP_LABEL, (1.0f), lbl_8036A92C, msg);
                 data = **(u8 ***)(self + 0xC8);
                 maxRange = data != NULL ? fn_8001DDBC(data) : 0;
                 item = *(u8 **)(self + 0xC8);
@@ -908,6 +924,10 @@ void fn_801676AC(u8 *self, s32 arg1) {
                 }
             }
         }
+#if TARGET_PC
+    } else if (lbl_80330D68 == self) {
+        fe9_help_draw(tx, ty);
+#endif
     } else {
         line = self;
         px = (s16)ty;

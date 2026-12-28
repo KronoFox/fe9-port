@@ -423,6 +423,13 @@ void fn_80168DE0(void) {
     c = __cvt_fp2unsigned(lbl_8036A970 + *(f32 *)(lbl_80330D68 + 0xF8));
     d = __cvt_fp2unsigned(lbl_8036A970 + *(f32 *)(lbl_80330D68 + 0xF4));
 
+#if TARGET_PC /* stathelp.cpp: the help window is drawn at this scale */
+    {
+        extern float fe9_help_scale(void);
+        t = fe9_help_scale();
+        a = (s32)(a * t), b = (s32)(b * t), c = (u32)(c * t), d = (s32)(d * t);
+    }
+#endif
     GXSetScissor(d, c, b, a);
 }
 

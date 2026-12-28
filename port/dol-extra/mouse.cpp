@@ -108,6 +108,7 @@ bool gMouseLast;                     /* the mouse was used last, not the d-pad o
 /* game thread */
 int gFrame;
 int gCamFrame = -1000, gHookFrame = -1000, gMenuFrame = -1000, gPeekFrame = -1000;
+int gNoHandFrame = -1000;   /* the gauntlet drawn is no cursor to move: fe9_mouse_no_hand */
 float gView[3][4], gProj[7], gVp[6] = {0, 0, 640, 480, 0, 1};
 float gFbW = 640, gFbH = 480;   /* frame buffer: the map's pixels and the 2D space of menus */
 bool gOwn;                 /* the mouse placed the cursor: the camera target is kept in gCam */
@@ -420,7 +421,7 @@ uint16_t chase() {
     int n = gCurFrame < gFrame ? gCurN : gPrevN;
     int hf = gCurFrame < gFrame ? gCurFrame : gPrevFrame;
     bool other = gFrame - gHookFrame <= 1 || gFrame - gMenuFrame <= 1;   /* map cursor / E_Menu */
-    if (gFrame - hf > 2 || n == 0 || other) {
+    if (gFrame - hf > 2 || n == 0 || other || gFrame - gNoHandFrame <= 2) {
         if (gChase.on && gChase.click) gClick = kReady;
         gChase.on = false;
         return 0;
@@ -632,8 +633,8 @@ int fe9_mouse_left_held(void) {
         /* nobody places a cursor or picks an entry (title, talk, dialogs): a plain click */
         /* a screen that only looks at clicks (fe9_mouse_peek) gets one read to take it */
         if (gFrame - gPeekFrame <= 1 && gFrame - gClickFrame <= 1) return 0;
-        if (gFrame - gHookFrame > 1 && gFrame - gMenuFrame > 1 && gFrame - gHandFrame > 3 && gFrame - gTargetFrame > 3) {
-            if (gClickU < 0.08f || gClickU > 0.92f) {   /* page arrows of the status screen and other pagers */
+        if (gFrame - gHookFrame > 1 && gFrame - gMenuFrame > 1 && (gFrame - gHandFrame > 3 || gFrame - gNoHandFrame <= 2) && gFrame - gTargetFrame > 3) {
+            if (gClickU < 0.06f || gClickU > 0.94f) {   /* page arrows of the status screen and other pagers */
                 gEdgeDir = gClickU < 0.5f ? 2 : 3, gEdgeFrame = gFrame;
                 gClick = kIdle;
                 if (trace()) fprintf(stderr, "fe9-mouse: edge click -> %s (frame %d)\n", gEdgeDir == 2 ? "left" : "right", gFrame);
@@ -1125,6 +1126,11 @@ int fe9_mouse_peek(float* x, float* y) {
     }
     *x = gU * gFbW, *y = gV * gFbH;
     return 1;
+}
+
+void fe9_mouse_no_hand(void) {
+    std::lock_guard lk{gM};
+    gNoHandFrame = gFrame;
 }
 
 int fe9_mouse_map_seen(void) {

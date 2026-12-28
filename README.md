@@ -61,6 +61,8 @@ like the original.
 - **Playable with the mouse alone:** click a unit and its commands open beside it; click a square to move,
   an enemy to attack. Move puts the commands away when they hide a square. Buttons on the screen, in the
   game's own frames, do the rest: End Turn, status, next unit, map menu, danger zone, battle speed, pause and skip
+- **Help that says what a stat does:** point at a stat on the status screen to see what it adds and how much
+  speed is needed to strike twice, in the numbers of that unit
 - **Button hints** on the map and in battle with the keys or buttons you use; H hides them
 - **Danger zone** for enemy ranges; the range of an enemy you select shows on top of it
 - **Graphics:** higher resolution, MSAA, true 16:9 (more of the scene at the sides, HUD at the

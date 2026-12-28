@@ -455,8 +455,16 @@ void fn_8016746C(void *arg0, s32 arg1, s32 arg2, f32 farg0, f32 farg1) {
         memset(lbl_80330D68, 0, 0x124);
         *(f32 *)((u8 *)arg0 + 0xDC) = farg0;
         *(f32 *)((u8 *)arg0 + 0xE0) = farg1;
+#if TARGET_PC /* stathelp.cpp: the window is laid out in its own space */
+        {
+            extern float fe9_help_scale(void);
+            *(f32 *)((u8 *)arg0 + 0xF4) = farg0 / fe9_help_scale();
+            *(f32 *)((u8 *)arg0 + 0xF8) = farg1 / fe9_help_scale();
+        }
+#else
         *(f32 *)((u8 *)arg0 + 0xF4) = farg0;
         *(f32 *)((u8 *)arg0 + 0xF8) = farg1;
+#endif
         *(f32 *)((u8 *)arg0 + 0x10C) = lbl_8036A92C;
         *(f32 *)((u8 *)arg0 + 0x110) = lbl_8036A92C;
         fn_8005C8B4(lbl_80277A20 + 0x42);
@@ -492,8 +500,16 @@ void fn_8016758C(void *arg0, s32 arg1, s32 arg2, f32 farg0, f32 farg1) {
         memset(lbl_80330D68, 0, 0x124);
         *(f32 *)((u8 *)arg0 + 0xDC) = farg0;
         *(f32 *)((u8 *)arg0 + 0xE0) = farg1;
+#if TARGET_PC /* stathelp.cpp: the window is laid out in its own space */
+        {
+            extern float fe9_help_scale(void);
+            *(f32 *)((u8 *)arg0 + 0xF4) = farg0 / fe9_help_scale();
+            *(f32 *)((u8 *)arg0 + 0xF8) = farg1 / fe9_help_scale();
+        }
+#else
         *(f32 *)((u8 *)arg0 + 0xF4) = farg0;
         *(f32 *)((u8 *)arg0 + 0xF8) = farg1;
+#endif
         *(f32 *)((u8 *)arg0 + 0x10C) = lbl_8036A92C;
         *(f32 *)((u8 *)arg0 + 0x110) = lbl_8036A92C;
         fn_8005C8B4(lbl_80277A20 + 0x42);

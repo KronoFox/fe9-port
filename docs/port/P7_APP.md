@@ -236,6 +236,11 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   the help is open, hover / click move it to the entry under the mouse; right click (B) or middle
   click (Y) close it. (The help table was read as big-endian floats on the host: the help box and
   its gauntlet sat in the top left corner; `tools/port/data_layouts.txt` now swaps it.)
+* **Help window** (`stathelp.cpp`, E_Help): `ui.help_size = 50..100` (70) is its size in percent, and it
+  has as many lines as its text. The status screen's help is written for the unit shown, with the numbers
+  the game calculates itself: what a stat adds, the attack speed from which the unit strikes twice or is
+  struck twice, how attack, hit, avoid, critical and dodge come about. Formulas: `fn_801A8F80`,
+  `fn_801A8F14`, `fn_801A4BE0`. Items, skills and classes keep the game's texts.
 * **Mod menu (F1, game-styled)**: see MOD_MENU.md "Mouse".
 * **Camera on the map**: the wheel zooms by 2 per notch between 10 and 36 (the game's own steps are 14,
   22 and 30), and the ground under the pointer stays under it. The middle button held and moved takes the ground along

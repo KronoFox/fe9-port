@@ -63,6 +63,7 @@ unsigned fe9_mouse_steer(int cur, int hit, unsigned less, unsigned more);
 void fe9_mouse_pick(int hit);
 void fe9_mouse_unclick(void);                                   /* the click is the hook's own: no A */
 int fe9_mouse_peek(float* x, float* y);                         /* a pending click (2) / the mouse (1), 2D */
+void fe9_mouse_no_hand(void);                                   /* the gauntlet drawn now is not moved to the mouse */
 int fe9_mouse_map_seen(void);                                   /* the map is in the picture */
 void fe9_mouse_take(void);                                      /* the pending click is the screen's: no A */
 void fe9_mouse_win_drawn(const void* obj, const float* m);      /* fn_8013F3D0: a window's matrix */

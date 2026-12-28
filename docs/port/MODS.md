@@ -155,6 +155,7 @@ The pages below are those of the Advanced View; the game-styled menu has the sam
 | | `text.instant` | off | Message Speed reported as Max: whole pages, no `[W]` pauses (`fn_80120354`, `fn_80122170`) |
 | | `text.auto` off \| slow \| normal \| fast | off | a page waiting for A turns itself after 75/45/20 frames + 5/4/2 per character (`fn_80122524`) |
 | Game rules | `rules.levelups` original \| fixed \| max | original | level-up gains rewritten after the rolls (`fn_80034130`): fixed = growth × level rounded (Blossom: 1−(1−p)²), max = every stat with growth > 0; caps stay |
+| | `extras.unlock` | off | sound room, gallery, trial maps, theater and the growth question without a cleared game or GBA link; only what the menus read, never the save (`extras.cpp`) |
 | Rewind | `rewind.enabled`, `rewind.per_chapter` 1 \| 3 \| 5 \| 10 \| 0, `rewind.rng` same \| new | off, 3, same | see below |
 | Checkpoints | `checkpoints.enabled` | off | on the page "Rewind and Checkpoints", with export / import; see "Checkpoints" below |
 | Restart Chapter | `restart.gameover` | on | see "Restart chapter" below |

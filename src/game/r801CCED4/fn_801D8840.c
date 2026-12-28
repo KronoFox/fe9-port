@@ -1,6 +1,12 @@
 #include "m2c_prelude.h"
 
+#if TARGET_PC
+int fe9_unlocked(void);   /* extras.cpp */
+#endif
 u8 fn_801D8840(s8 *arg0) {
+#if TARGET_PC
+    if (fe9_unlocked()) return 1;   /* trial maps with the army of any save */
+#endif
     return (u8) (M2C_FIELD(arg0, u8 *, 0x16) == 0x20);
 }
 

@@ -492,6 +492,7 @@ void rulesMenu() {
         "Every stat with a growth rate above 0 rises on every level-up."};
     radioRow("Level-ups", "rules.levelups", kLvV, kLvN, 3, kLvT, 160.f);
     ImGui::TextDisabled("Stat caps and the bonus EXP rules still apply");
+    onOff("Unlock everything", "extras.unlock", "Sound room, gallery, trial maps and fixed growth, without clearing the game first.");
 }
 
 void rewindMenu() {
@@ -1232,6 +1233,8 @@ void fe9_rows_rules(GRows& r) {
                             "Random (original): as in the game. Average: each stat rises as often as its growth rate gives. Maximum: every stat with a growth rate rises.",
                             "original"));
     r.push_back(grow_info("Stat caps and the bonus EXP rules still apply."));
+    r.push_back(grow_toggle("Unlock everything", "extras.unlock",
+                            "Sound room, gallery, trial maps and fixed growth, without clearing the game first."));
 }
 
 static void rewindNowRows(GRows& r) {

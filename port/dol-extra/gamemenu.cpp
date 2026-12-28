@@ -910,7 +910,7 @@ void rowsMain(GRows& r) {
     sec("Speed", "Turbo key, the speed of battles, enemy phases and level-ups, instant text and auto-advance.");
     sec("Rewind and Checkpoints", "Undo your last actions on the map, or save any moment of a chapter and load it later.");
     sec("Restart Chapter", "Start this chapter again from the battle preparations or the base.");
-    sec("Game Rules", "How level-ups decide stat gains.");
+    sec("Game Rules", "How level-ups decide stat gains, and what is unlocked.");
     sec("Controls", "Keys, mouse and controller buttons, the mouse pointer, how the camera moves.");
     sec("Saves", "Export your saves, import saves from a file or from Dolphin.");
     const std::string update = fe9_update_value();

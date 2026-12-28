@@ -95,6 +95,12 @@ void fn_801F363C(void *proc);
 void fn_801F3890(void *arg0);
 
 
+#if TARGET_PC
+u32 fe9_clear_flags(u32);   /* extras.cpp */
+#define CLEAR_FLAGS fe9_clear_flags(*(u16 *)(lbl_80331FB8+0x10))
+#else
+#define CLEAR_FLAGS *(u16 *)(lbl_80331FB8+0x10)
+#endif
 void fn_801F3A88(void *arg0) {
 void fn_80057E64(s32,s32);
 char *strcpy(char *,const char *);
@@ -121,8 +127,8 @@ list[2]=1;
 list[3]=list[4]=list[5]=0;
 #endif
 n=1;
-if (*(u16 *)(lbl_80331FB8+0x10)&0x10) {list[3]=3;n=2;}
-if (*(u16 *)(lbl_80331FB8+0x10)&(unsigned short)0x20) {list[n+2]=4;n++;}
+if (CLEAR_FLAGS&0x10) {list[3]=3;n=2;}
+if (CLEAR_FLAGS&(unsigned short)0x20) {list[n+2]=4;n++;}
 list[1]=n;
 p->category=p->previous=list[p->cursor+2];
 p->scroll=0;

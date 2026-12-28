@@ -132,6 +132,7 @@ void fe9_gamemenu_frame(int drawUi);    /* game thread, from fe9_mods_frame (inp
 uint32_t fe9_gamemenu_pad_actions(void);   /* menu pad bits: up down left right confirm cancel */
 void fe9_gamemenu_picker(int drawUi, const char* title, const char* const* items, int n, int sel, const char* note,
                          const char* help, const char* confirm);   /* a list in the menu's style (rewind) */
+int fe9_gamemenu_window_mouse(int n, int* sel);   /* after picker / cards with n entries: 1 confirm, 2 back */
 void fe9_gamemenu_select(const char* label);   /* the next frame selects the row with this label (a string literal) */
 void fe9_gamemenu_opened(int how);      /* the menu is being opened (0 key/pad, 1 map menu entry) */
 int fe9_gamemenu_classic(void);         /* 1: the Dear ImGui window (Advanced View) instead */

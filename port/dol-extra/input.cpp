@@ -928,8 +928,8 @@ void fe9_input_event(const void* ev) {
         if (fe9_wide()) u = (u - 0.125f) / 0.75f;   /* 16:9: 0..1 is the middle 4:3 picture */
         return true;
     };
-    /* the Advanced View and the rewind window take the mouse through Dear ImGui; the game-styled
-       menu through mouse.cpp (fe9_mouse_take_menu) */
+    /* the Advanced View and the mod builder's window take the mouse through Dear ImGui; the
+       game-styled menu and its lists through mouse.cpp (fe9_mouse_take_menu) */
     bool menu = fe9_mods_menu_open() && !fe9_mods_gamemenu_mouse();
     float u, v;
     switch (e->type) {
@@ -1365,6 +1365,11 @@ void fe9_rows_controls(GRows& r) {
     r.push_back(grow_choice("Button hints", "input.hints", {"all", "game", "off"}, {"All", "Game's own", "Off"},
                             "What the map shows about the buttons. Game's own: without the camera, rewind, turbo and "
                             "the other extras. Off: a clear picture.", "all"));
+    r.push_back(grow_choice("On-screen buttons", "input.buttons", {"on", "off"}, {"On", "Off"},
+                            "Buttons on the map and in conversations, while you play with mouse and keyboard.", "on"));
+    r.push_back(grow_choice("Unit commands", "input.unit_menu", {"beside", "game"}, {"Beside the unit", "Game's own"},
+                            "Beside the unit: with the mouse they are there as soon as you select it. Game's own: the menu at the "
+                            "right after every move.", "beside"));
     r.push_back(grow_choice("Mouse pointer", "input.cursor", {"glove", "arrow"}, {"Glove", "Arrow"},
                             "The gauntlet of the game's menus, or the pointer of your computer.", "glove"));
     GRow edge;
@@ -1499,6 +1504,11 @@ int fe9_input_sim(const char* name, uint32_t from, uint32_t count) {
 }
 
 /* game thread (PADRead number n): channel 0 from the snapshot */
+static uint16_t gTapBits;
+static int gTapReads;
+static float gCamTurn, gCamZoom;
+void fe9_input_tap(int bits) { gTapBits = (uint16_t)bits, gTapReads = 4; }
+void fe9_input_camera(float turn, float zoom) { gCamTurn = turn, gCamZoom = zoom; }
 int fe9_input_pad(uint32_t n, void* status) {
     Raw r;
     {
@@ -1549,6 +1559,10 @@ int fe9_input_pad(uint32_t n, void* status) {
     for (int c = C_A; c <= C_DRIGHT; c++)
         if ((c == C_START ? ctlNoPad(r, c) : ctl(r, c)) > 0.5f) b |= kCtlBit[c];
     if (SDL_GetTicks() < gStartTapUntil) b |= kCtlBit[C_START];   /* a short press of the controller's Start */
+    if (gTapReads > 0) {   /* hud.cpp */
+        gTapReads--;
+        if (!fe9_gamemenu_blocking()) b |= gTapBits;
+    }
     if (!fe9_gamemenu_blocking()) b |= fe9_mouse_pad();   /* wheel, edge clicks, the gauntlet chase: d-pad steps */
     /* controls with a job on the map and another one elsewhere; one held from the map into a menu does
        nothing there until it is pressed again */
@@ -1562,7 +1576,10 @@ int fe9_input_pad(uint32_t n, void* status) {
     const bool shown = !fe9_gamemenu_blocking() && fe9_mouse_map_shown();
     float turn[2], other[2];
     for (int i = 0; i < 2; i++) twoJobs(C_TURNL + i, shown, turn[i], other[i]);
-    if (shown) fe9_mouse_zoom(zoom + 0.35f * (ctl(r, C_ZOOMOUT) - ctl(r, C_ZOOMIN)));
+    if (shown) {
+        fe9_mouse_zoom(zoom + 0.35f * (ctl(r, C_ZOOMOUT) - ctl(r, C_ZOOMIN) + gCamZoom));
+        turn[gCamTurn > 0] = std::fmax(turn[gCamTurn > 0], std::fabs(gCamTurn));
+    }
     float l = std::fmax(ctl(r, C_L), other[0]), rr = std::fmax(ctl(r, C_R), other[1]);
     /* GameCube L/R: analog travel, the digital click at the end */
     b &= (uint16_t)~(0x0040 | 0x0020);

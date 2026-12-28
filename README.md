@@ -58,8 +58,11 @@ like the original.
 - **Mouse and keyboard like a strategy game:** the wheel zooms, the edges of the window and WASD move
   the map, the middle button drags it, Q and E turn it; left click confirms, right click goes back.
   The pointer is the glove of the game's menus. Every key can be changed in the mod menu (Controls)
+- **Playable with the mouse alone:** click a unit and its commands open beside it; click a square to move,
+  an enemy to attack. Move puts the commands away when they hide a square. Buttons on the screen, in the
+  game's own frames, do the rest: End Turn, status, next unit, map menu, danger zone and skip
 - **Button hints** on the map with the keys or buttons you use; H hides them
-- **Danger zone** for enemy ranges
+- **Danger zone** for enemy ranges; the range of an enemy you select shows on top of it
 - **Graphics:** higher resolution, MSAA, true 16:9 (more of the scene at the sides, HUD at the
   edges), 4:3 or stretched
 - **HD textures** (any Dolphin-format pack for this game), **sharper font**, **button icons** for

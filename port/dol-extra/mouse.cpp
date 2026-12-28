@@ -54,6 +54,7 @@
    Threads: SDL events on the main thread, everything else on the game thread; one mutex. */
 #include "fe9/mods.h"
 #include "fe9/mouse.h"
+#include "fe9/ui.h"
 
 #include <algorithm>
 #include <cmath>
@@ -93,6 +94,16 @@ unsigned gMoveSerial, gUsedSerial;   /* a move is used once (map or menu) */
 bool gBtn[6];                        /* physical buttons 1 left 2 middle 3 right 4 back 5 forward */
 int gRightFrame;                     /* gFrame of the right button's press (Mouse Hold Right) */
 float gEdgeX, gEdgeY;                /* the pointer at the edge of the window, -1..1, right / up */
+/* buttons drawn over the game (fe9_mouse_zones): the pointer on one points at nothing below it */
+struct Zone { float x0, y0, x1, y1; int id; };
+Zone gZone[64];
+int gZones, gZoneClick, gZoneDown;
+int zoneAt(float u, float v) {
+    for (int i = gZones - 1; i >= 0; i--)
+        if (u >= gZone[i].x0 && u < gZone[i].x1 && v >= gZone[i].y0 && v < gZone[i].y1) return gZone[i].id;
+    return 0;
+}
+bool gMouseLast;                     /* the mouse was used last, not the d-pad or the stick */
 
 /* game thread */
 int gFrame;
@@ -170,6 +181,14 @@ void load() {
     gEnabled = fe9_setting_bool("input.mouse", 1) != 0;
     gHover = fe9_setting_bool("input.mouse_hover", 1) != 0;
     gEdge = fe9_setting_bool("input.mouse_edge", 1) != 0;
+}
+
+/* the pointer moved and points at something of the game */
+bool hovers() {
+    if (!gHover || gMoveSerial == gUsedSerial) return false;
+    if (!zoneAt(gU, gV)) return true;
+    gUsedSerial = gMoveSerial;
+    return false;
 }
 
 Cam* mapCam() { return lbl_803671C4 ? (Cam*)(uintptr_t)lbl_803671C4 : nullptr; }
@@ -358,7 +377,7 @@ uint16_t tsteer() {
         gClick = kIdle;
         gTSt = {true, true, t->key, idx, -1000, -1, 0, 0};
         if (trace()) fprintf(stderr, "fe9-mouse: targets %08x: click entry %d, cursor %d (frame %d)\n", t->key, idx, t->cur, gFrame);
-    } else if (gHover && gMoveSerial != gUsedSerial && !(gTSt.on && gTSt.click)) {
+    } else if (!(gTSt.on && gTSt.click) && hovers()) {
         gUsedSerial = gMoveSerial;
         const TSet* t = thit(gU * gFbW, gV * gFbH, &idx);
         if (t && t->cur != idx) {
@@ -444,7 +463,7 @@ uint16_t chase() {
         }
         gClick = kIdle;   /* given back when the gauntlet is there */
         handTrace("click");
-    } else if (gHover && gMoveSerial != gUsedSerial && !gChase.click) {
+    } else if (!gChase.click && hovers()) {
         float X = gU * gFbW, Y = gV * gFbH;
         gUsedSerial = gMoveSerial;
         if (gChase.on && !gChase.horiz) gChase.tx = X, gChase.ty = Y;
@@ -513,6 +532,7 @@ void fe9_mouse_motion(float u, float v) {
     if (u == gU && v == gV) return;
     gU = u, gV = v;
     gMoveSerial++;
+    gMouseLast = true;
     if (gMid.state == gMid.Armed && std::fabs(u - gMid.u) * 4.f + std::fabs(v - gMid.v) * 3.f > 0.04f) {   /* 6 lines of 448 */
         gMid.state = gMid.Drag;
         if (trace()) fprintf(stderr, "fe9-mouse: drag from %.3f,%.3f (frame %d)\n", gMid.u, gMid.v, gFrame);
@@ -523,6 +543,7 @@ void fe9_mouse_button(int b, int down, float u, float v) {
     std::lock_guard lk{gM};
     load();
     if (b < 1 || b > 5) return;
+    if (down) gMouseLast = true;
     if (down && fe9_mods_gamemenu_mouse()) {   /* the game-styled mod menu's (fe9_mouse_take_menu) */
         gU = u, gV = v;
         if (b == 1) gMenuClickL++, gMenuClickU = u, gMenuClickV = v;
@@ -540,7 +561,14 @@ void fe9_mouse_button(int b, int down, float u, float v) {
         }
     }
     if (b != 1 || !gEnabled) return;
+    if (const int z = down ? zoneAt(u, v) : 0) {   /* a button over the game: not the game's click */
+        gU = u, gV = v;
+        gZoneClick = gZoneDown = z;
+        if (trace()) fprintf(stderr, "fe9-mouse: button %d clicked (frame %d)\n", z, gFrame);
+        return;
+    }
     gPhysDown = down != 0;
+    gZoneDown = 0;
     if (down) {
         gClickU = gU = u, gClickV = gV = v;
         gClick = kPending;
@@ -752,6 +780,9 @@ int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y) {
     /* the d-pad / stick moved it (after a pan the game may still be centring it in its cell) */
     bool cell = (int)cx != (int)gLastX || (int)cy != (int)gLastY;
     if (gPanned || !gOwn ? cell : cx != gLastX || cy != gLastY) gByMouse = gOwn = gPanned = false;
+    uint32_t held;
+    memcpy(&held, lbl_80367240 + 4, 4);
+    if (held & 0x0F00000F) gMouseLast = false;   /* the d-pad or the stick leads */
     if (!gSelect && !(lbl_80367110 & 0x20)) gFreeFrame = gFrame;
     static float camWas[3];
     if (const Cam* c = mapCam(); c && memcmp(camWas, &c->toYaw, sizeof camWas) != 0) {   /* turned, tilted, zoomed */
@@ -759,10 +790,18 @@ int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y) {
         gFollowFrame = gFrame;
     }
     if (gByMouse && gFrame - gFollowFrame <= 20) gMoveSerial++;   /* the map slides under the pointer */
-    if (!gEnabled || gFrame - gCamFrame > 3 || locked()) return 0;
     int tx, ty;
     bool click = false;
-    if (gClick == kPending) {
+    const bool target = gSelect && fe9_unit_target(&tx, &ty);   /* the enemy that was chosen on the map to attack it */
+    if (target && !(gEnabled && gMouseLast)) {   /* ... without the mouse: the camera follows as ever */
+        if (!candidate(tx, ty) || ((int)cx == tx && (int)cy == ty)) return 0;
+        gLastX = *x = tx + 0.5f, gLastY = *y = ty + 0.5f;
+        return 1;
+    }
+    if (!gEnabled || gFrame - gCamFrame > 3 || locked()) return 0;
+    if (target) {
+        gUsedSerial = gMoveSerial;
+    } else if (gClick == kPending) {
         click = true;
         gClick = kReady, gClickFrame = gFrame;
         gUsedSerial = gMoveSerial;
@@ -771,7 +810,7 @@ int fe9_mouse_cursor(float cx, float cy, int margin, float* x, float* y) {
             if (trace()) fprintf(stderr, "fe9-mouse: click off the map (frame %d)\n", gFrame);
             return 0;
         }
-    } else if (gHover && gMoveSerial != gUsedSerial) {
+    } else if (hovers()) {
         gUsedSerial = gMoveSerial;
         if (!pick(gU, gV, tx, ty)) {
             if (trace()) fprintf(stderr, "fe9-mouse: hover off the map (frame %d)\n", gFrame);
@@ -911,6 +950,39 @@ int fe9_mouse_map_free(void) {
     return gFrame - gFreeFrame <= 3;
 }
 
+/* what is drawn over the game and takes clicks: n of x0 y0 x1 y1, 0..1 of the picture, with ids > 0 */
+void fe9_mouse_zones(const float* r, const int* ids, int n) {
+    std::lock_guard lk{gM};
+    gZones = std::min(n, 64);
+    for (int i = 0; i < gZones; i++) gZone[i] = {r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3], ids[i]};
+}
+/* the one under the pointer / clicked since the last call, or 0 */
+int fe9_mouse_zone_at(void) {
+    std::lock_guard lk{gM};
+    return gEnabled ? zoneAt(gU, gV) : 0;
+}
+/* the one the left button went down on, as long as it is */
+int fe9_mouse_zone_held(void) {
+    std::lock_guard lk{gM};
+    return gBtn[1] ? gZoneDown : 0;
+}
+int fe9_mouse_zone_click(void) {
+    std::lock_guard lk{gM};
+    const int z = gZoneClick;
+    gZoneClick = 0;
+    return z;
+}
+int fe9_mouse_last(void) {
+    std::lock_guard lk{gM};
+    return gEnabled && gMouseLast;
+}
+/* the game put the map cursor somewhere itself: the pointer is not on it */
+void fe9_mouse_cursor_set(void) {
+    std::lock_guard lk{gM};
+    memcpy(&gLastX, lbl_80330708 + 0x524, 4);
+    memcpy(&gLastY, lbl_80330708 + 0x528, 4);
+}
+
 /* fn_8002F0D0 (target choice) runs the cursor tick between fe9_mouse_select(list) and (NULL) */
 void fe9_mouse_select(const void* list) {
     std::lock_guard lk{gM};
@@ -925,7 +997,7 @@ int fe9_mouse_menu_local(int x, int y, float* lx, float* ly) {
     gMenuFrame = gFrame;
     if (!gEnabled || locked()) return 0;
     bool click = gClick == kPending;
-    if (!click && !(gHover && gMoveSerial != gUsedSerial)) return 0;
+    if (!click && !hovers()) return 0;
     gUsedSerial = gMoveSerial;
     float u = click ? gClickU : gU, v = click ? gClickV : gV;
     if (click) gClick = kReady, gClickFrame = gFrame;
@@ -1053,6 +1125,11 @@ int fe9_mouse_peek(float* x, float* y) {
     }
     *x = gU * gFbW, *y = gV * gFbH;
     return 1;
+}
+
+int fe9_mouse_map_seen(void) {
+    std::lock_guard lk{gM};
+    return gFrame - gCamFrame <= 2;
 }
 
 void fe9_mouse_take(void) {

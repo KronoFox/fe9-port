@@ -1,5 +1,9 @@
 /* Functions from 0x800725C8 to 0x800732BC, found by decomp-toolkit. */
 #include "common.h"
+#if TARGET_PC
+void *fn_80024398__menu(void *, s32, s32) __asm__(FE9_SYM_PFX "fn_80024398");   /* returns the menu */
+extern "C" void fe9_map_menu_opened(void *menu);   /* unitmenu.cpp */
+#endif
 extern u16 fn_801D3B14[];
 extern void *lbl_801D8A28;
 extern void *lbl_801D8A30;
@@ -142,7 +146,11 @@ void fn_80072900(s32 arg0) {
 
     p = lbl_802EF4C8;
     p[8] = 0;
+#if TARGET_PC
+    fe9_map_menu_opened(fn_80024398__menu(&lbl_8036737C, arg0, 0));
+#else
     fn_80024398(&lbl_8036737C, arg0, 0);
+#endif
 }
 
 void fn_8007293C(void) {

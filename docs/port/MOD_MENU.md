@@ -76,7 +76,7 @@ Main page "Mod Settings": Graphics, Textures (categories, sharp font, button
 icons), Mods (Battle Model Settings and Regenerate Battle Models indented below their switch, or the switch greyed out with Generate Battle Models below it; Danger zone and its colour; Set Mod Folder (HD texture pack folder); Build HD Sharp Font and HD Button Icons while missing; Show Mod Folder),
 Speed (turbo, scene speeds, instant text, auto-advance), Rewind and Checkpoints (with "Rewind Now" during the
 player phase; MODS.md "Checkpoints"), Restart Chapter (MODS.md "Restart chapter"), Game Rules, Controls (every control with its keys, changed on the page "Change Control", P7_APP.md; "Reload input.ini";
-Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Updates (UPDATE.md; its release notes are Info rows with `scroll`, which can be selected so that they scroll), Advanced View. Each page is a list of rows (Section, Toggle, Choice,
+Nintendo layout by label), Saves (export / import, docs/port/SAVE_TRANSFER.md), Updates (UPDATE.md; its release notes are Info rows with `scroll`, which can be selected so that they scroll), Advanced View, Quit Game (asks once more; then as the window's close button). Each page is a list of rows (Section, Toggle, Choice,
 Action, Info) built every frame by the file that owns the setting, so values are always current
 and every change is saved to settings.ini at once (as in the ImGui window).
 

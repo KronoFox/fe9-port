@@ -80,6 +80,10 @@ void fn_80028F28(void) {
     fn_8014CBD8(lbl_80330708, (f32)(s8)(s32)base[0x524 / 4], (f32)(s8)(s32)base[0x528 / 4]);
 }
 
+#if TARGET_PC /* unitmenu.cpp: the commands beside the unit (docs/port/P7_APP.md "Mouse") */
+extern "C" int fe9_unit_move_tick(void *proc);
+extern "C" void *fe9_unit_switch(void);
+#endif
 void fn_80028FE4(void *proc) {
     extern u32 lbl_80367110;
     extern u32 *lbl_80367240;
@@ -100,6 +104,9 @@ void fn_80028FE4(void *proc) {
     void *unit;
     void *selected;
     u8 y,x;
+#if TARGET_PC
+    if (fe9_unit_move_tick(proc)) return;
+#endif
     if (!(lbl_80367110 & 0x80)) {
         keys = lbl_80367240[1] & (lbl_80367240[2] ^ lbl_80367240[1]);
         unit = fn_800AA794();
@@ -181,6 +188,9 @@ void fn_800291D8(void *proc) {
     if (!(lbl_80367110 & 0x80)) {
         keys = lbl_80367240[1] & (lbl_80367240[2] ^ lbl_80367240[1]);
         unit = fn_800AA794();
+#if TARGET_PC
+        if (void *other = fe9_unit_switch()) unit = other, keys = 0x100;   /* clicked while another one was selected */
+#endif
         if (unit && (keys & 0x800)) {
             fn_8000C070(proc, 0);
             fn_8007D064(unit, proc, 0);

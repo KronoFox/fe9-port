@@ -580,6 +580,7 @@ void rewindOverlay(bool ui) {   /* the logic every frame, the window only with D
     std::string help = std::string(fe9_rewind_is_start(sel) ? "Return to the start of this turn." : "Return to just after this action.") + "\n" +
                        (left >= 99 ? "Unlimited uses." : left == 1 ? "1 use left this chapter." : std::to_string(left) + " uses left this chapter.");
     fe9_gamemenu_picker(ui, "Rewind", items.data(), n - 1, sel, note.c_str(), help.c_str(), "Rewind");
+    if (int m = fe9_gamemenu_window_mouse(n - 1, &sel)) (m == 1 ? ok : cancel) = true;
     if (ok) {
         fe9_rewind_request(sel);
         gRewindOpen = false;
@@ -637,6 +638,7 @@ void restartOverlay(bool ui) {
                      : over ? "Play this chapter again from there. Your save files stay as they are."
                             : "Everything since then in this chapter is lost. Your save files stay as they are.";
     fe9_gamemenu_picker(ui, "Restart Chapter", items.data(), count, sel, nullptr, help, sel >= n ? "Confirm" : "Restart");
+    if (int m = fe9_gamemenu_window_mouse(count, &sel)) (m == 1 ? ok : cancel) = true;
     if (ok && sel < n) {
         fe9_restart_request(k[sel]);
         gRestartOpen = false;
@@ -919,9 +921,11 @@ int fe9_mods_menu_open(void) { return gMenu.load() || gRewindOpen.load() || gRes
    window opened the mod menu's main page under it, which took its A / B (B "closed" the menu by
    toggling it, i.e. opened it) */
 int fe9_mods_settings_open(void) { return gMenu.load(); }
-/* the game-styled menu is up (not the rewind window, not the Advanced View): the mouse goes to it
+/* the lists drawn by gamemenu.cpp's picker / cards */
+int fe9_mods_window_open(void) { return gRewindOpen.load() || gRestartOpen.load() || fe9_mods_checkpoint_list_open(); }
+/* the game-styled menu (not the Advanced View) or one of these lists is up: the mouse goes to it
    (mouse.cpp fe9_mouse_take_menu, gamemenu.cpp) */
-int fe9_mods_gamemenu_mouse(void) { return gMenu.load() && !gRewindOpen.load() && !gRestartOpen.load() && !fe9_mods_checkpoint_list_open() && !fe9_gamemenu_classic(); }
+int fe9_mods_gamemenu_mouse(void) { return fe9_mods_window_open() || (gMenu.load() && !fe9_gamemenu_classic()); }
 /* game thread: the map menu's "Mod Settings" entry (rewind.cpp) */
 void fe9_mods_menu_from_game(void) {
     if (gMenu.load()) return;

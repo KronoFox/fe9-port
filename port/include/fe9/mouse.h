@@ -23,13 +23,23 @@ uint16_t fe9_mouse_pad(void);    /* d-pad presses of the mouse (wheel, edge clic
 /* the game-styled mod menu (gamemenu.cpp): events since the last call */
 void fe9_mouse_take_menu(float* u, float* v, int* moved, int* lclick, float* cu, float* cv, int* rclick, int* wheel);
 
+/* buttons drawn over the game (hud.cpp, every frame): n of x0 y0 x1 y1 in 0..1 of the picture, ids > 0.
+   The pointer on one points at nothing of the game, a click on it is only the button's */
+void fe9_mouse_zones(const float* rects, const int* ids, int n);
+int fe9_mouse_zone_at(void);       /* the one under the pointer, or 0 */
+int fe9_mouse_zone_held(void);     /* the one the left button is held on, or 0 */
+int fe9_mouse_zone_click(void);    /* the one clicked since the last call, or 0 */
+int fe9_mouse_last(void);          /* the mouse was used last, not the d-pad or the stick */
+void fe9_mouse_cursor_set(void);   /* the map cursor was put somewhere (not by the d-pad) */
+
 /* settings.ini input.mouse / input.mouse_hover */
 int fe9_mouse_enabled(void);
 int fe9_mouse_hover(void);
 void fe9_mouse_set(int enabled, int hover);
 int fe9_mouse_edge_on(void);     /* settings.ini input.mouse_edge */
 void fe9_mouse_edge_set(int on);
-int fe9_mouse_tile_uv(int x, int y, float* u, float* v);   /* tests: map cell (x, y) on the picture */
+int fe9_mouse_tile_uv(int x, int y, float* u, float* v);   /* map cell (x, y) on the picture */
+int fe9_mouse_point_uv(float x, float y, float h, float* u, float* v);   /* a point of the map (tiles, height) */
 
 /* game hooks (#if TARGET_PC in the game sources) */
 void fe9_mouse_map_drawn(const float* view);                                   /* fn_80049E24 */
@@ -53,6 +63,7 @@ unsigned fe9_mouse_steer(int cur, int hit, unsigned less, unsigned more);
 void fe9_mouse_pick(int hit);
 void fe9_mouse_unclick(void);                                   /* the click is the hook's own: no A */
 int fe9_mouse_peek(float* x, float* y);                         /* a pending click (2) / the mouse (1), 2D */
+int fe9_mouse_map_seen(void);                                   /* the map is in the picture */
 void fe9_mouse_take(void);                                      /* the pending click is the screen's: no A */
 void fe9_mouse_win_drawn(const void* obj, const float* m);      /* fn_8013F3D0: a window's matrix */
 int fe9_mouse_at_win(const void* obj, float* lx, float* ly);    /* fe9_mouse_at in its coordinates */

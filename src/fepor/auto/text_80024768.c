@@ -322,6 +322,9 @@ extern "C" void fn_80024734(void *arg0);
 #pragma optimization_level 4
 #pragma opt_common_subs off
 #pragma opt_propagation off
+#if TARGET_PC
+extern "C" int fe9_menu_quiet(void);   /* unitmenu.cpp */
+#endif
 extern "C" void fn_80024768(void *arg0) {
 void *fn_8000B908(u8);void fn_8000C188(void*);
 void fn_801475FC(void*,s32);void fn_801673D0(void*);void fn_8016746C(void*,void*,void*,f32,f32);void fn_8016758C(void*,void*,void*,f32,f32);
@@ -352,6 +355,9 @@ flags=(*(MenuController24768**)((u8*)arg0+0x3c))->v14(arg0);
 if(*((u8*)arg0+0x2b)!=0x7b)lbl_8036723A=flags;
 }
 flags=(u8)flags;
+#if TARGET_PC /* a menu that is not shown makes no sound (4, 8, 16); 8 also says "back" to lbl_8036723A's readers */
+if(fe9_menu_quiet())flags&=~0x1C;
+#endif
 if((flags&4)&&ctrl->v28())fn_801475FC(ctrl->v28(),100);
 if(flags&8)fn_801475FC(lbl_80268D90+0x43,100);
 if(flags&16)fn_801475FC(lbl_80268D90+0x53,100);

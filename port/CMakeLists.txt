@@ -181,6 +181,7 @@ endif()
 #   cmake -S port -B build/port-aurora -G Ninja -DFE9_AURORA_DIR=... && ninja -C build/port-aurora fe9_gx_test
 set(FE9_AURORA_DIR "" CACHE PATH "Aurora checkout (GX/VI on WebGPU/Metal); empty: inert GX stubs")
 set(FE9_GFX_SOURCES dol-extra/gx_aurora.cpp dol-extra/side_pattern.cpp dol-extra/input.cpp dol-extra/mods.cpp dol-extra/modbuild.cpp dol-extra/hdpack.cpp dol-extra/setup.cpp dol-extra/gamemenu.cpp
+    dol-extra/hud.cpp dol-extra/unitmenu.cpp
     dol-extra/cursor.cpp dol-extra/keyicons.cpp dol-extra/padlayout.cpp dol-extra/savetransfer.cpp dol-extra/checkpointmenu.cpp dol-extra/update.cpp)
 if(FE9_AURORA_DIR)
   include(aurora/aurora.cmake)

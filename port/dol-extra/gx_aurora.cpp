@@ -90,6 +90,7 @@ void fe9_crash_frame(int frame);            /* crashreport.cpp */
 #include <SDL3/SDL_video.h>
 #include "fe9/mods.h"
 #include "fe9/setup.h"
+#include "fe9/ui.h"
 
 /* environment switches read on hot paths (every GXBegin / texture load / frame): read once */
 #define FE9_ENV_ONCE(name) ([]() -> const char* { static const char* v = getenv(name); return v; }())
@@ -1049,6 +1050,7 @@ void fe9_wide_proc(const u8* proc) {
 float fe9_wide_shift(void) { return !gW.on ? 0.f : gW.anchor == kLeft ? -kWideM : gW.anchor == kRight ? kWideM : 0.f; }
 /* E_Menu window: s16 x, y, w, h at +0x30; the narrow command menus over the map go to their side */
 static WideSide menuSide(const void* menu) {
+    if (fe9_menu_placed(menu)) return kMiddle;   /* beside its unit */
     s16 r[4];
     memcpy(r, (const u8*)menu + 0x30, sizeof r);
     const int c = r[0] + r[2] / 2;

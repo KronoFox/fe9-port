@@ -193,6 +193,7 @@ extern "C" void fn_80024768(void *arg0);
 extern "C" char *getenv(const char *);
 extern "C" int printf(const char *, ...);
 extern "C" int fflush(void *);
+extern "C" int fe9_menu_auto(void *menu);
 #endif
 extern "C" s32 fn_80024B6C(void *unused, u8 *obj) {
 void *fn_8000B908(u8);
@@ -239,6 +240,12 @@ s32 result, second;
 held=((u32 *)lbl_80367240)[1]; previous=((u32 *)lbl_80367240)[2];
 pressed=held & (previous ^ held);
 ent=(u8 *)fn_8000B908(obj[0x40+(s8)obj[0x62]]);
+#if TARGET_PC /* unitmenu.cpp: chosen beside the unit already */
+switch (fe9_menu_auto(obj)) {
+case 1: return (*(Handler **)(ent+0x34))->v9(obj,ent);
+case 2: return (*(Handler2 **)(obj+0x3c))->v6(obj,ent);
+}
+#endif
 #if TARGET_PC /* FE9_TRACE_BASEMENU=1: the A dispatch of the menu input handler */
 if(pressed&0x100){
 if(getenv("FE9_TRACE_BASEMENU")) printf("fe9-basemenu: A on item %p state %u busy %u\n",(void*)ent,ent[0x39],(unsigned)fn_80166D8C(lbl_80330D68)), fflush(0);

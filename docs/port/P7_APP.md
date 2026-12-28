@@ -135,11 +135,13 @@ of its time it gets the new ones (controller and mouse parts stay; the old file 
 `input.ini.old`). If any key was changed, all keys stay; new controls get those of their default
 keys that are free, and Escape is added to B when free.
 
-**Button hints** (`input.hints = all | game | off`, Controls page, key `hints`): what the map
-shows about the buttons. `game` leaves out the port's extras, `off` clears the picture. The menus' own
-lines stay. The map list (`gamemenu.cpp` `mapKeys`) follows the game's corner panel (`fe9_ctrlinfo_shown` from `fn_8018DE24`): with the
-Keyboard button set it takes that panel's place, with a controller's it stands above it. It shows what
-is bound now and only features that are on. Scripted runs: `FE9_MAP_KEYS=1`.
+**Button hints** (`input.hints = all | game | off`, Controls page, key `hints`): what the map shows about
+the buttons. While the mouse can click them they are the plaques of `hud.cpp` (below); the list described
+here is for a controller and for `input.buttons = off`. `game` leaves out the port's extras, `off` clears
+the picture. The menus' own lines stay. The map list (`gamemenu.cpp` `mapKeys`) follows the game's corner
+panel (`fe9_ctrlinfo_shown` from `fn_8018DE24`): with the Keyboard button set it takes that panel's place,
+with a controller's it stands above it. It shows what is bound now and only features that are on. Scripted
+runs: `FE9_MAP_KEYS=1`.
 
 **Prompts** name what the player uses: `fe9_input_prompt(control)` the key as printed on the keyboard or
 the mouse button (mouse buttons only while the mouse leads), `fe9_input_prompt_pad` the button of the
@@ -173,6 +175,27 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   (`fn_8002300C`) is projected and hit-tested. While the mouse placed the cursor the camera stays
   where it was and slides only when the cursor nears the edge of the picture; the d-pad / stick
   hands it back to the game. A click off the map does nothing.
+* **Unit commands** (`unitmenu.cpp`, `input.unit_menu = beside | game`): a selected unit's commands stand
+  beside it at once, while the squares it can reach stay clickable. The entries of the unit menu's
+  definition (`lbl_80367414`) are asked themselves whether they are there. A click on one goes on like A on
+  the unit's own square; the game's menu that opens then (`fn_80024DE4`) chooses it unseen (`fe9_menu_auto`)
+  and without its sound (`fe9_menu_quiet`; the flag 8 still reaches `lbl_8036723A`, whose readers take it
+  for "back"). Move, the first command, is the port's own: it only puts the menu away, so that no square is
+  hidden (`fe9_unitmenu_shown` is 0); B brings the menu back, and B again lets the unit go. It is there
+  while the unit has a square to go to. A click on a square moves there and the game's menu opens beside the
+  unit, three quarters of its size. A click on an enemy in reach walks to it and opens Attack on it, and so
+  does A with a controller or keys while the cursor is on the enemy (from the square the way ends on, if the
+  enemy can be reached from there). A click on another unit that can still act selects that one. A
+  controller has the menu at the right, as on the console.
+* **Buttons on the screen** (`hud.cpp`, `input.buttons = on | off`): plaques from the game's window art for
+  what the map, a scene and the item windows take from other buttons. Each taps the pad's button
+  (`fe9_input_tap`) or calls what the key calls. Upper row: camera, conditions, checkpoints, turbo, mod menu
+  (not with `input.hints = game`); lower row: next unit, status, danger zone, rewind, map menu, End Turn. In
+  the item, weapon and target windows they are the words of the game's corner panel (`fe9_ctrlinfo_word`).
+  In a scene: skip, which is Start, but B for a conversation inside a fight. Their places go to `mouse.cpp`
+  (`fe9_mouse_zones`), so a click there is no click on the map. `input.hints = off` and the key H hide them.
+* **Buttons named in the game's texts** (`#P0NN`, the bottom line of the status screen and others): the
+  drawing function `fn_80007124` hands every text to `fe9_prompt_text`, which makes them clickable.
 * **Target choice** (Attack, staves, Trade, Steal, ...: `fn_8002F0D0` with the candidate list
   `lbl_802EF4E0`): only candidate tiles take the cursor; a click on another tile is dropped.
 * **E_Menu menus** (unit commands, item lists and their action menus, the map menu, any other
@@ -242,11 +265,20 @@ map's pixels are the frame buffer (608x448 in PoR), stretched over the picture.
   are then only what `input.ini` binds them to),
   `input.mouse_hover = on|off` (off: only clicks move cursors); both on the Controls page of the
   mod menu (F1). While the mod menu is open the mouse belongs to it.
-* `FE9_TRACE_MOUSE=1`: picks, menu hits, target sets, the gauntlet chase.
+* **The port's own windows** (Checkpoints, Rewind, Restart Chapter): each calls
+  `fe9_gamemenu_window_mouse` (`gamemenu.cpp`) right after it is drawn, with its number of entries and its
+  selection. Hover and wheel select, a click on an entry or on the confirm prompt confirms; right click, the
+  Back prompt and a click beside the window go back. The mouse is theirs while `fe9_mods_window_open()`. A new
+  window of this kind needs both.
+* `FE9_TRACE_MENU=1`: clicks in the port's windows with the entry they hit.
+* `FE9_TRACE_MOUSE=1`: picks, menu hits, target sets, the gauntlet chase, buttons clicked, unit commands.
+* `FE9_HUD=1`: the commands beside the unit and the buttons in scripted runs too (without it those runs
+  look as they did).
 
 | mouse | game |
 |---|---|
 | move | map cursor to the tile; menus / lists / grids: cursor to the entry (hover) |
+| left click on a unit | its commands beside it; then a command, a square, an enemy or another unit |
 | left click | there, then A; on no entry of a pointing screen: nothing; picture edge on pagers: left / right |
 | right click | B |
 | hold right 0.6 s | Start |

@@ -889,6 +889,17 @@ __attribute__((weak)) void* fe9_gfx_hwnd(void) { return nullptr; }
 __attribute__((weak)) void fe9_modbuild_stop(void) {}
 __attribute__((weak)) int fe9_ctrlinfo_place(int, int, float*) { return 0; }                  /* padlayout.cpp */
 __attribute__((weak)) int fe9_ctrlinfo_shown(float, float, const unsigned short*) { return 0; }   /* gamemenu.cpp */
+/* hud.cpp, unitmenu.cpp */
+__attribute__((weak)) void fe9_prompt_text(const void*, const void*, const void*) {}
+__attribute__((weak)) int fe9_unit_move_tick(void*) { return 0; }
+__attribute__((weak)) void* fe9_unit_switch(void) { return nullptr; }
+__attribute__((weak)) int fe9_unit_target(int*, int*) { return 0; }
+__attribute__((weak)) void fe9_unit_menu_opened(void*) {}
+__attribute__((weak)) void fe9_map_menu_opened(void*) {}
+__attribute__((weak)) int fe9_menu_quiet(void) { return 0; }
+__attribute__((weak)) int fe9_menu_auto(void*) { return 0; }
+__attribute__((weak)) float fe9_menu_scale(const void*) { return 1.f; }
+__attribute__((weak)) void fe9_menu_unscale(const void*, float*, float*) {}
 /* update.cpp */
 __attribute__((weak)) void fe9_update_boot(void) {}
 __attribute__((weak)) void fe9_update_clean_exit(void) {}
